@@ -7,6 +7,7 @@ const ClonePlan := preload("res://src/content/clone_plan.gd")
 const GraphClip := preload("res://src/map/cell_graph_clip.gd")
 const EdgeRef := preload("res://src/map/edge_ref.gd")
 const RefFields := preload("res://src/content/ref_fields.gd")
+const Th := preload("res://src/ui/ui_theme.gd")
 
 var cvs
 var selection := Rect2()
@@ -434,7 +435,7 @@ func draw_paste(pos: Vector2) -> void:
 
 func draw(snap: Dictionary) -> void:
 	if selection.has_area():
-		cvs.draw_rect(selection, Color(1.0, 0.85, 0.3, 0.85), false, 1.5)
+		cvs.draw_rect(selection, Color(Th.CANVAS_SELECTION, 0.85), false, 1.5)
 	if not snap.has("world") or snap.plan.is_empty():
 		return
 	var plan: Dictionary = snap.plan

@@ -22,6 +22,7 @@ var _work_actions: Dictionary
 var _save_button: Button
 var _map_actions := []
 var _palette_buttons := {}
+var _tile_back: Button
 var _geometry_menu: MenuButton
 var _layer_manage: Button
 # 画布视图开关（网格 / 框选）
@@ -196,7 +197,7 @@ func _build_global_bar() -> PanelContainer:
 	app._map_btn.tooltip_text = "地图文件和工具：新建、打开、改名、复制、尺寸与项目切换"
 	bar.add_child(app._map_btn)
 	var map_menu := PopupMenu.new()
-	map_menu.add_item("新建地图", 1)
+	map_menu.add_item("新建地图…", 1)
 	map_menu.add_item("从游戏生成地图…", 15)
 	map_menu.add_item("重新生成到新地图…", 16)
 	map_menu.add_item("打开地图文件…", 2)
@@ -204,7 +205,7 @@ func _build_global_bar() -> PanelContainer:
 	map_menu.add_item("重命名地图…", 10)
 	map_menu.add_item("复制整张地图…", 11)
 	map_menu.add_item("另存并转换格空间…", 13)
-	map_menu.add_item("调整地图尺寸", 5)
+	map_menu.add_item("调整地图尺寸…", 5)
 	map_menu.add_item("地图内容与出口…", 24)
 	map_menu.add_item("批量替换瓦片…", 6)
 	map_menu.add_item("关卡游戏画面预览…", 14)
@@ -405,6 +406,10 @@ func _build_palette_column() -> PanelContainer:
 		asset_row.add_child(button)
 	v.add_child(asset_row)
 	v.add_child(app.UiKitScript.button("浏览 / 比较素材…", func(): app._palette_ctrl.open_browser(), "ghost"))
+	_tile_back = app.UiKitScript.button("", func(): app._palette_ctrl.go_back(), "ghost")
+	_tile_back.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_tile_back.hide()
+	v.add_child(_tile_back)
 
 	# 弹层内容按清单重建：每层一行 = 层名 + 👁 + 🔒，显隐/锁定内联在项里（不占额外高度）。
 	# 本控制器是 RefCounted（没有 add_child），弹层挂到窗口根——和所有其他弹窗一致。
@@ -530,6 +535,7 @@ func _set_palette_page(which: String) -> void:
 	var show_objects := which == "entities" or which == "images"
 	if app.tile_list:
 		app.tile_list.visible = show_tiles
+		_tile_back.visible = show_tiles and not _tile_back.text.is_empty()
 	if app.ent_list:
 		app.ent_list.visible = show_objects
 	if app.grid_hint:
@@ -537,6 +543,10 @@ func _set_palette_page(which: String) -> void:
 	# 空态遮罩跟随当前列表生命周期：列表隐藏时不能盖住碰撞类型/形状面板
 	_palette_empty_visible(app.tile_list, show_tiles)
 	_palette_empty_visible(app.ent_list, show_objects)
+
+func set_tile_back(label: String) -> void:
+	_tile_back.text = label
+	_tile_back.visible = app.tile_list.visible and not label.is_empty()
 
 func _palette_empty_visible(list: ItemList, visible_now: bool) -> void:
 	if list == null or not list.has_meta("_empty_node"):
@@ -644,6 +654,10 @@ func _refresh_dirty_badge() -> void:
 ## 状态栏右侧的层指示（工具概念已废除，这里只说「在哪一层、笔刷多大」）
 func _refresh_tool_meta() -> void:
 	if _meta_tool == null:
+		return
+	if not app.map_loaded:
+		_meta_tool.text = ""
+		_meta_tool.tooltip_text = ""
 		return
 	var lt := _layer_type_of(app.canvas.active_layer)
 	var suffix := ""

@@ -20,9 +20,8 @@ func _init(host) -> void:
 	add_theme_constant_override("separation", 6)
 
 func build() -> void:
-	# —— 地图 ▾：只列已有地图，与「设置」分开 ——
 	_switch_btn = Kit.button("地图 ▾", Callable(), "plain")
-	_switch_btn.tooltip_text = "切换地图（只列已有地图文件）"
+	_switch_btn.tooltip_text = "切换地图及地图工具"
 	_switch_btn.custom_minimum_size = Vector2(144, 0)
 	_switch_btn.clip_text = true
 	_switch_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -72,10 +71,7 @@ func _refresh_map_menu() -> void:
 	_switch_menu.clear()
 	_menu_binds.clear()
 	var names: Array = app.MapStore.list_maps(app.manifest)
-	if names.is_empty():
-		_switch_menu.add_item("（还没有地图）")
-		_switch_menu.set_item_disabled(0, true)
-	else:
+	if not names.is_empty():
 		var codes: Dictionary = app.MapStore.name_to_code(app.manifest)
 		var drawings := EventLayers.drawing_codes(app.manifest)
 		for i in names.size():
@@ -86,6 +82,14 @@ func _refresh_map_menu() -> void:
 			if nm == app.cur_map_name:
 				_switch_menu.set_item_as_checkable(i, true)
 				_switch_menu.set_item_checked(i, true)
+	if app.map_loaded and app.cur_map_name not in names:
+		_switch_menu.add_check_item("%s（未保存）" % app.cur_map_name)
+		var working := _switch_menu.item_count - 1
+		_switch_menu.set_item_checked(working, true)
+		_switch_menu.set_item_disabled(working, true)
+	elif names.is_empty():
+		_switch_menu.add_item("（还没有地图）")
+		_switch_menu.set_item_disabled(0, true)
 	_switch_menu.add_separator()
 	_switch_menu.add_item("浏览项目地图…", _MENU_MAP_BROWSER)
 	_switch_menu.add_item("刷新地图文件", _MENU_REFRESH_MAPS)

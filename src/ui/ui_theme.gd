@@ -51,6 +51,10 @@ const FS_MD := 15
 const FS_LG := 18
 
 const MAP_TERRAIN := Color(0.35, 0.65, 0.40, 0.95)
+const CANVAS_SELECTION := Color(1.0, 0.85, 0.3)
+const CANVAS_HANDLE := Color(0.85, 0.4, 1.0)
+const CANVAS_LINK := Color(0.35, 0.9, 1.0)
+const CANVAS_REFERENCE := Color(0.2, 1.0, 0.9)
 
 ## 构造完整主题。所有控件类型一次性配齐，避免局部漏样式而回落到 Godot 默认灰。
 static func build() -> Theme:
@@ -129,7 +133,7 @@ static func _style_button(th: Theme) -> void:
 	# 主操作（试玩 / 保存）：实心强调色
 	th.set_type_variation("PrimaryButton", "Button")
 	th.set_stylebox("normal", "PrimaryButton", box(ACCENT.darkened(0.35), ACCENT, R_CONTROL, 14, 6))
-	th.set_stylebox("hover", "PrimaryButton", box(ACCENT.darkened(0.15), ACCENT_HI, R_CONTROL, 14, 6))
+	th.set_stylebox("hover", "PrimaryButton", box(ACCENT.darkened(0.25), ACCENT_HI, R_CONTROL, 14, 6))
 	th.set_stylebox("pressed", "PrimaryButton", box(ACCENT.darkened(0.5), ACCENT, R_CONTROL, 14, 6))
 	th.set_stylebox("disabled", "PrimaryButton", box(Color(ACCENT.darkened(0.6), 0.4), BORDER, R_CONTROL, 14, 6))
 	th.set_stylebox("focus", "PrimaryButton", box(Color(0, 0, 0, 0), ACCENT_HI, R_CONTROL, 0, 0))

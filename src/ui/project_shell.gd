@@ -65,7 +65,7 @@ func show_view(view: String, focus := "") -> void:
 		"asset":
 			# 图鉴是唯一页面：焦点定位或落到第一项
 			asset_panel.show_detail(focus)
-			_set_status("资产名称和功能挂载应用后写入清单")
+			_set_status("改名按 Enter 或离开输入框保存；增减功能挂载时自动保存。")
 		"content":
 			# focus 语义在此视图 = 实例 id（右栏定位），空则保留上次选中
 			content_editor.refresh_list(focus)

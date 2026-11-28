@@ -6,6 +6,7 @@ var cvs   # 宿主引用
 const AssetDecl := preload("res://src/assets/asset_decl.gd")
 const MapViewData := preload("res://src/map/map_view_data.gd")
 const K := preload("res://src/core/constants.gd")
+const Th := preload("res://src/ui/ui_theme.gd")
 const EdgeRefRef := preload("res://src/map/edge_ref.gd")   # §7.4：格边高亮/取值
 const TriTileViewScript := preload("res://src/canvas/tri_tile_view.gd")   # 格多边形贴图 UV
 
@@ -160,7 +161,7 @@ func _draw() -> void:
 			var n2 = by_code.get(tid, null)
 			if n2 and n2 != n and cvs.is_entity_shown(n2):
 				var wobble := str(props.get("target_map", "")) != ""
-				var col := Color(0.4, 0.4, 1.0, 0.6) if wobble else Color(1.0, 0.85, 0.3, 0.6)
+				var col := Color(0.4, 0.4, 1.0, 0.6) if wobble else Color(Th.CANVAS_SELECTION, 0.6)
 				cvs.draw_line(wp, _w(n2), col, 1.5)
 		# 跨图引用角标（C3）：值 = 地图码，显示时码→名解析一次（code_map 带缓存）。
 		# ① 旧约定：role=exit 且 props.target_map 已填；
@@ -196,31 +197,31 @@ func _draw() -> void:
 				if cm.has(shown):
 					shown = str(cm[shown])
 				cvs.draw_string(fnt, it[0] + Vector2(-10, -12), "↗" + shown,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.35, 0.9, 1.0, 0.9))
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(Th.CANVAS_LINK, 0.9))
 	for lp in landings:
-		cvs.draw_rect(_wr(lp as EntityNode), Color(0.35, 0.9, 1.0, 0.45), false, 1.5)
+		cvs.draw_rect(_wr(lp as EntityNode), Color(Th.CANVAS_LINK, 0.45), false, 1.5)
 	# 选中实例高亮（按实例自己的矩形，不是固定 1.5 格）。层局部 → 世界（E02）。
 	if cvs.selected_entity and is_instance_valid(cvs.selected_entity):
 		var sn: EntityNode = cvs.selected_entity
 		var sli: int = cvs._layer_index_of(sn.layer_id)
 		var sw := _w(sn)
-		cvs.draw_rect(_wr(sn).grow(2.0), Color(1.0, 0.85, 0.3, 0.9), false, 2.0)
+		cvs.draw_rect(_wr(sn).grow(2.0), Color(Th.CANVAS_SELECTION, 0.9), false, 2.0)
 		# 排序点十字（R-04/E11）：排序点 = position 本身（含 sortAnchor 偏移），
 		# 视觉锚点 = position - sortAnchor。缺省（无 sortAnchor）排序点 = 视觉锚点，不画。
 		var sa := sn.sort_anchor()
 		if sa != Vector2.ZERO:
 			var sp: Vector2 = sw   # position 世界坐标 = 排序点
 			var va: Vector2 = sw - sa if sli < 0 else cvs.layer_xform(sli).basis_xform(-sa)
-			var scol := Color(0.85, 0.4, 1.0, 0.9)
+			var scol := Color(Th.CANVAS_HANDLE, 0.9)
 			cvs.draw_line(sp + Vector2(-5, 0), sp + Vector2(5, 0), scol, 1.5)
 			cvs.draw_line(sp + Vector2(0, -5), sp + Vector2(0, 5), scol, 1.5)
-			cvs.draw_line(va, sp, Color(0.85, 0.4, 1.0, 0.45), 1.0)
+			cvs.draw_line(va, sp, Color(Th.CANVAS_HANDLE, 0.45), 1.0)
 		# 尺寸把手（R-04）：带 sizeFields 的选中实例右下角画把手方块（拖动调 props w/h）
 		var sfh = (sn.decl as Dictionary).get("sizeFields", null)
 		if sfh is Array and (sfh as Array).size() >= 2:
 			var cr: Vector2 = _wr(sn).end
 			var side = maxf(cvs.grid.cell_max() * 0.3, 6.0)
-			cvs.draw_rect(Rect2(cr - Vector2.ONE * side * 0.5, Vector2.ONE * side), Color(0.85, 0.4, 1.0, 0.9), true)
+			cvs.draw_rect(Rect2(cr - Vector2.ONE * side * 0.5, Vector2.ONE * side), Color(Th.CANVAS_HANDLE, 0.9), true)
 		# 顶点把手（R-02）：选中 poly/path 实例画顶点方块（拖动/双击加点/右键删点）
 		if (sn as EntityNode).visual_type() != "rect":
 			var vside := 7.0 / maxf(cvs.zoom, 0.01)
@@ -233,19 +234,19 @@ func _draw() -> void:
 	if cvs.ref_highlight != "":
 		var hs = cvs._ent_by_code_index().get(cvs.ref_highlight, null)
 		if hs and is_instance_valid(hs):
-			cvs.draw_rect(_wr(hs as EntityNode).grow(4.0), Color(0.2, 1.0, 0.9, 0.95), false, 2.5)
+			cvs.draw_rect(_wr(hs as EntityNode).grow(4.0), Color(Th.CANVAS_REFERENCE, 0.95), false, 2.5)
 	# E2 连线把手：选中实例的本图引用端点（拖动换落点）。画在选中高亮之后、框选之前。
 	_draw_link_handles()
 	# 框选拖拽矩形（框选开关或 Ctrl+拖动，摆放模式或瓦片模式都画同一个框）
 	if cvs._drag_box:
 		var br := Rect2(cvs._drag_start.min(pos), (cvs._drag_start - pos).abs())
-		cvs.draw_rect(br, Color(1.0, 0.85, 0.3, 0.15), true)
-		cvs.draw_rect(br, Color(1.0, 0.85, 0.3, 0.8), false, 1.5)
+		cvs.draw_rect(br, Color(Th.CANVAS_SELECTION, 0.15), true)
+		cvs.draw_rect(br, Color(Th.CANVAS_SELECTION, 0.8), false, 1.5)
 	# 框选集合高亮（小黄框）
 	for s in cvs.selected_multi:
-		if is_instance_valid(s):
+		if is_instance_valid(s) and s != cvs.selected_entity:
 			var mr: Rect2 = _wr(s as EntityNode).grow(maxf(cvs.grid.cell_max() * 0.25, 2.0))
-			cvs.draw_rect(mr, Color(1.0, 0.85, 0.3, 0.85), false, 1.5)
+			cvs.draw_rect(mr, Color(Th.CANVAS_SELECTION, 0.85), false, 1.5)
 	# 多选集合的外接框：明确标出「这一块可以整体拖动」。
 	# 框内空白处按下就能拖，鼠标悬停在框内时加亮，给出可操作性暗示。
 	# 框选组可跨层（成员可属不同层），绘制与层无关。
@@ -253,14 +254,14 @@ func _draw() -> void:
 	if multi.size() > 1:
 		var mb = cvs._multi_bounds(multi).grow(cvs._multi_hot())
 		var hot = mb.has_point(pos)
-		cvs.draw_rect(mb, Color(1.0, 0.85, 0.3, 0.22 if hot else 0.10), true)
-		cvs.draw_rect(mb, Color(1.0, 0.85, 0.3, 0.9 if hot else 0.5), false, 2.0 if hot else 1.0)
+		cvs.draw_rect(mb, Color(Th.CANVAS_SELECTION, 0.22 if hot else 0.10), true)
+		cvs.draw_rect(mb, Color(Th.CANVAS_SELECTION, 0.9 if hot else 0.5), false, 2.0 if hot else 1.0)
 		if cvs._drag_entity == null:
 			# 角标提示：拖动整组
 			cvs.draw_string(ThemeDB.fallback_font, mb.position + Vector2(4, -4),
 				"%d 个实例 · 拖动可整体移动" % multi.size(),
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
-				Color(1.0, 0.85, 0.3, 0.9 if hot else 0.55))
+				Color(Th.CANVAS_SELECTION, 0.9 if hot else 0.55))
 	# 实体实际占位（清单 editorSize 或 prefab 碰撞尺寸）：青色实框，已在上面的单次遍历里收集
 	for it in boxes:
 		var r4: Rect2 = it
@@ -272,7 +273,7 @@ func _draw() -> void:
 	if cvs._region_sel.size.x > 0:
 		var selected_li: int = cvs._layer_index_of(cvs._region_layer)
 		if cvs._region_layer == "" or selected_li == cvs.active_layer:
-			_draw_grid_region(cvs._region_sel.position, cvs._region_sel.size, selected_li, Color(1.0, 0.85, 0.3, 0.8))
+			_draw_grid_region(cvs._region_sel.position, cvs._region_sel.size, selected_li, Color(Th.CANVAS_SELECTION, 0.8))
 	# 区域拖动预览：整块幽灵按当前格偏移跟手，松手才真搬。
 	# 每层瓦片在自己的层局部格里，预览按层变换到世界（E02）。
 	if cvs.world_region_mode:
@@ -385,7 +386,7 @@ func _draw() -> void:
 			else:
 				cvs.draw_rect(er, Color(0.6, 1.0, 0.6, 0.4), true)
 		var ppoly = cvs.grid.grid_polygon(org, org + Vector2i(cvs._region_clip.get("size", Vector2i.ONE)))
-		cvs.draw_polyline(ppoly + PackedVector2Array([ppoly[0]]), Color(1.0, 0.85, 0.3, 0.9), 2.0, true)
+		cvs.draw_polyline(ppoly + PackedVector2Array([ppoly[0]]), Color(Th.CANVAS_SELECTION, 0.9), 2.0, true)
 	# E1 临时选点覆盖层（候选高亮 + 提示条）最后画：必须压在其它叠加之上
 	_draw_pick_mode()
 
@@ -407,7 +408,7 @@ func _draw_layer_paste(pos: Vector2) -> void:
 		var src: int = cvs.source_of_asset(aid)
 		var tex: Texture2D = cvs.atlas_texs[src] if src >= 0 and src < cvs.atlas_texs.size() else null
 		_draw_tile_ghost(tex, target, cvs.asset_cell(aid), Vector2i(row[3], row[4]), int(row[5]), li, 0.5)
-	_draw_grid_region(origin, clip.size, li, Color(1.0, 0.85, 0.3, 0.9))
+	_draw_grid_region(origin, clip.size, li, Color(Th.CANVAS_SELECTION, 0.9))
 
 ## 幽灵点集归一化：[[x,y],...] → Vector2 数组（R-02）
 func _gpts_vec(raw: Array) -> Array:
@@ -520,8 +521,8 @@ func _draw_pick_mode() -> void:
 		var hs = cvs._ent_by_code_index().get(cvs.pick_mode_code, null)
 		if hs != null and is_instance_valid(hs):
 			var r: Rect2 = _wr(hs as EntityNode).grow(4.0)
-			cvs.draw_rect(r, Color(0.2, 1.0, 0.9, 0.15), true)
-			cvs.draw_rect(r, Color(0.2, 1.0, 0.9, 0.95), false, 2.5)
+			cvs.draw_rect(r, Color(Th.CANVAS_REFERENCE, 0.15), true)
+			cvs.draw_rect(r, Color(Th.CANVAS_REFERENCE, 0.95), false, 2.5)
 	# 提示条贴在视口左上：把屏幕坐标换算回画布坐标（画布在 SubViewport 里，
 	# 相机变换作用于世界层；自绘层的文本直接用 canvas_transform 的逆）
 	var vp: Viewport = cvs.get_viewport()
@@ -552,7 +553,7 @@ func _draw_pick_mode() -> void:
 	var w: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	var box := Rect2(at - Vector2(6, 4), Vector2(w + 12, 22))
 	cvs.draw_rect(box, Color(0.06, 0.1, 0.14, 0.92), true)
-	cvs.draw_rect(box, Color(0.2, 1.0, 0.9, 0.8), false, 1.0)
+	cvs.draw_rect(box, Color(Th.CANVAS_REFERENCE, 0.8), false, 1.0)
 	cvs.draw_string(font, at + Vector2(0, 12), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
 		Color(0.75, 1.0, 0.95, 0.95))
 
@@ -561,7 +562,7 @@ func _draw_pick_cells(hover: String) -> void:
 	if hover != "" and hover != str(cvs.pick_mode_code):
 		_draw_cell_poly(hover, Color(0.55, 0.95, 1.0, 0.55), false, 1.0)
 	if str(cvs.pick_mode_code) != "":
-		_draw_cell_poly(str(cvs.pick_mode_code), Color(0.2, 1.0, 0.9, 0.95), true, 2.5)
+		_draw_cell_poly(str(cvs.pick_mode_code), Color(Th.CANVAS_REFERENCE, 0.95), true, 2.5)
 
 func _draw_cell_poly(id: String, col: Color, fill: bool, width: float) -> void:
 	var world: PackedVector2Array = cvs.cell_polygon_world(id)
@@ -578,7 +579,7 @@ func _draw_pick_edges(hover: String) -> void:
 	if hover != "" and hover != str(cvs.pick_mode_code):
 		_draw_edge_line(hover, Color(0.55, 0.95, 1.0, 0.75), 1.5, false)
 	if str(cvs.pick_mode_code) != "":
-		_draw_edge_line(str(cvs.pick_mode_code), Color(0.2, 1.0, 0.9, 0.95), 3.0, true)
+		_draw_edge_line(str(cvs.pick_mode_code), Color(Th.CANVAS_REFERENCE, 0.95), 3.0, true)
 
 func _draw_edge_line(json_or_id: String, col: Color, width: float, marks: bool) -> void:
 	# 值是 {map, cell, edge} 的 JSON 串（选点候选编码）；也接受裸边 ID（保守兜底）

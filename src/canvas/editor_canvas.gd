@@ -524,7 +524,7 @@ func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty
 	# C09：载图补齐过挂载 → 工作副本与磁盘不一致，必须标脏，等作者保存。
 	modified_flag = keep_dirty or mount_filled or issued_map_code or issued_instance_code
 	if mount_filled:
-		_hint("已给实例补齐类型自带功能（挂载）——保存后写入地图")
+		_hint("已为部分实例补齐资产自带功能；保存后写入地图。")
 	# 换图后层数可能变少：激活层钳回合法区间（0..层栈数，含碰撞元层下标）。
 	# E1：同图重建（撤销恢复/尺寸调整）按**层码**找回原激活层——层栈增删后
 	# 下标会漂，沿用下标会悄悄切到邻居层。

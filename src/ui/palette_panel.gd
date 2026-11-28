@@ -187,35 +187,33 @@ func fill_tiles() -> void:
 	tl.clear()
 	var sets: Array = AssetDecl.tile_sets_placed(app.manifest)
 	if sets.is_empty():
+		app._layout_ctrl.set_tile_back("")
 		_show_empty(tl, "清单没有瓦片图集", "在 assets[] 里声明 kind=scene / shape=tile 的资产")
 		return
 	if (app.canvas.atlas_imgs as Array).is_empty():
 		app.canvas._build_tileset()   # 多图集 images/texs 就位
-	# 停用/缺失图集会让可用列表变短：_atlas 越界就落回第一个，别在索引上崩
-	if _atlas >= sets.size():
+	if _atlas >= sets.size() or (sets.size() == 1 and _atlas < 0):
 		_atlas = 0
-	if sets.size() > 1:
-		_fill_multi(tl, sets)
-	else:
-		_fill_single(tl, sets[0], 0)
-
-## 多图集：顶层（_atlas == -1）= 图集列表；钻入后加返回行再进图集体
-func _fill_multi(tl: ItemList, sets: Array) -> void:
+		_cat = ""
 	if _atlas < 0:
-		_set_grid(tl, 1, 0)
-		for i in sets.size():
-			var t: Dictionary = sets[i]
-			var n := str(t.get("name", "图集 %d" % i))
-			var pal: Array = t.get("palette", [])
-			var ii := tl.add_item("→ %s（%d）" % [n, pal.size()])
-			tl.set_item_metadata(ii, {"atlas_pick": i})
-		return
-	var back := tl.add_item("← 返回图集列表")
-	tl.set_item_metadata(back, {"back": true})
-	_fill_single(tl, sets[_atlas], _atlas)
+		app._layout_ctrl.set_tile_back("")
+		_fill_atlas_list(tl, sets)
+	else:
+		var back := "← 返回类别" if _cat != "" else ("← 返回图集列表" if sets.size() > 1 else "")
+		app._layout_ctrl.set_tile_back(back)
+		_fill_single(tl, sets[_atlas])
+
+func _fill_atlas_list(tl: ItemList, sets: Array) -> void:
+	_set_grid(tl, 1, 0)
+	for i in sets.size():
+		var t: Dictionary = sets[i]
+		var n := str(t.get("name", "图集 %d" % i))
+		var pal: Array = t.get("palette", [])
+		var row := tl.add_item("→ %s（%d）" % [n, pal.size()])
+		tl.set_item_metadata(row, {"atlas_pick": i})
 
 ## 图集体渲染：单图集与多图集图集内共用（MRU 置顶 → 类别/全图 → 资产行）
-func _fill_single(tl: ItemList, t: Dictionary, _ai: int) -> void:
+func _fill_single(tl: ItemList, t: Dictionary) -> void:
 	var aid := str(t.get("id", ""))
 	var img := _img_for(aid)
 	if img == null:
@@ -226,8 +224,6 @@ func _fill_single(tl: ItemList, t: Dictionary, _ai: int) -> void:
 	_build_cats(pal, fb)
 	if _cat != "":
 		_set_grid(tl, 3, 56)
-		var back2 := tl.add_item("← 返回类别")
-		tl.set_item_metadata(back2, {"back": true})
 		for p in pal:
 			if _cat_of(p, fb) != _cat:
 				continue
@@ -252,7 +248,14 @@ func _set_grid(tl: ItemList, cols: int, col_w: int) -> void:
 	tl.max_columns = cols
 	tl.fixed_column_width = col_w
 
-## 点击路由：类别视图点类别 → 钻入；资产视图点返回行 → 回类别列表；点瓦片 → 原有选瓦片流程
+func go_back() -> void:
+	if _cat != "":
+		_cat = ""
+	else:
+		_atlas = -1
+	fill_tiles()
+
+## 点击路由：点图集或类别深入，点瓦片选择笔刷。
 func on_tile_click(i: int, _at: Vector2, _mb: int) -> void:
 	var tl: ItemList = app.tile_list
 	var md = tl.get_item_metadata(i)
@@ -260,13 +263,6 @@ func on_tile_click(i: int, _at: Vector2, _mb: int) -> void:
 		if md.has("atlas_pick"):
 			_atlas = int(md["atlas_pick"])
 			_cat = ""
-			fill_tiles()
-			return
-		if bool(md.get("back", false)):
-			if _cat != "":
-				_cat = ""
-			elif AssetDecl.tile_sets_placed(app.manifest).size() > 1:
-				_atlas = -1
 			fill_tiles()
 			return
 		if str(md.get("cat", "")) != "":

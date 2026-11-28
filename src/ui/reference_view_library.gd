@@ -357,7 +357,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 			return
 		app._set_status("已删除参考视图：" + key)
 		pop.hide())
-	buttons.add_child(Kit.button("加载图片", func(): load_picture.call()))
+	buttons.add_child(Kit.button("加载图片", func(): load_picture.call(), "ghost"))
 	buttons.add_child(game_render)
 	game_render.pressed.connect(func():
 		if game_frame.visible:
@@ -413,7 +413,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 	var remove_hotspot := Kit.button("删除选中热点", func():
 		if preview.selected >= 0:
 			preview.hotspots.remove_at(preview.selected)
-			refill_hotspots.call(mini(preview.selected, preview.hotspots.size() - 1)))
+			refill_hotspots.call(mini(preview.selected, preview.hotspots.size() - 1)), "ghost")
 	buttons.add_child(remove_hotspot)
 	layout_mode.toggled.connect(func(enabled: bool): remove_hotspot.visible = not enabled)
 	body.add_child(buttons)
