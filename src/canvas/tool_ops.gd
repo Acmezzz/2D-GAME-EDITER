@@ -97,10 +97,10 @@ func paint_tile_cells(li: int, cells: Array) -> bool:
 		return false
 	var lid: String = cvs.layer_id(li)
 	var tile_grid: GridSpace = cvs.tile_grid_for_layer(li)
-	var meta: Dictionary = cvs.map_data.meta
+	var size := MapFormat.dimensions(cvs.map_data.meta)
 	var changed := false
 	for bc: Vector2i in cells:
-		if tile_grid != cvs.grid and not tile_grid.cell_in_map(bc, int(meta.w), int(meta.h)):
+		if tile_grid != cvs.grid and not tile_grid.cell_in_map(bc, size.x, size.y):
 			continue
 		if layer.get_cell_source_id(bc) == src and layer.get_cell_atlas_coords(bc) == cvs.paint_cell \
 				and MapFormat.alt_of_godot(layer.get_cell_alternative_tile(bc)) == cvs.tile_alt:

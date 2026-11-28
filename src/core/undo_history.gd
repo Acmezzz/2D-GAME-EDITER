@@ -248,7 +248,7 @@ func inst_commit_add(new_nodes: Array, clone_contents := []) -> bool:
 		_push_entry(entry)
 	return true
 
-## 行相等判定：null 与 null 相等；其余按规范化 JSON 比（键序无关由 Dictionary 深比保证）。
+## 行相等判定：null 与 null 相等；其余按默认排序键的 JSON 比较。
 func _rows_equal(a, b) -> bool:
 	if a == null or b == null:
 		return a == null and b == null

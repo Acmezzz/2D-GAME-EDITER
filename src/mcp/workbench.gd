@@ -105,6 +105,8 @@ static func known_tool(name: String) -> bool:
 	return catalog().any(func(tool): return tool.name == name)
 
 static func tool_result(result: Dictionary) -> Dictionary:
+	if result.is_empty():
+		result = {"error": "编辑器操作未返回结果。"}
 	var attachments: Array = result.get("_media", [])
 	result.erase("_media")
 	var content: Array = [{"type": "text", "text": JSON.stringify(result)}]

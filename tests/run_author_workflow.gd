@@ -401,6 +401,10 @@ func run():
 	for filename in ["map_view_data.gd", "object_geometry.gd"]:
 		check(DirAccess.copy_absolute(ProjectSettings.globalize_path("res://src/map/" + filename),
 			project.path_join(filename)) == OK, "install standalone geometry " + filename)
+	for path in ["src/map/map_format.gd", "src/core/constants.gd"]:
+		DirAccess.make_dir_recursive_absolute(project.path_join(path.get_base_dir()))
+		check(DirAccess.copy_absolute(ProjectSettings.globalize_path("res://" + path),
+			project.path_join(path)) == OK, "install shared map dimensions " + path)
 	check(write_fixture_audio(project), "write rhythm audio fixture")
 	var button_art := Image.create(96, 32, false, Image.FORMAT_RGB8)
 	button_art.fill(Color("#264dab"))
@@ -1560,6 +1564,7 @@ func run():
 		and not lifecycle[3].resident.has("slope/2/0") and lifecycle[3].overrideShape == false
 		and lifecycle.all(func(entry): return entry.resident.size() == 3),
 		"continuous movement reuses preloaded chunk nodes and removes expired collision bodies: " + str(lifecycle))
+	await author_optional_map_size(app, manifest)
 	await author_resize(app, manifest)
 	await author_projection_copy(app, manifest)
 	await author_rule_grids(app, manifest)
@@ -1823,7 +1828,28 @@ func author_transformed_terrain(app, manifest: Dictionary) -> void:
 	var actual: Array = result.get("freeRampVertex", [])
 	check(report.get("status") == "ready" and actual.size() == 2 and Vector2(actual[0], actual[1]).is_equal_approx(vertex)
 		and motion.size() == 5 and not motion.values().has(false),
-		"independent physics uses the same transformed contour vertex and keeps both holes and the gap open: " + str(report))
+		"independent physics uses the same transformed contour vertex and keeps both holes and the gap open: "
+		+ str([app._playtest_ctrl.last_run, vertex, report]))
+
+func author_optional_map_size(app, manifest: Dictionary) -> void:
+	var board := Maps.new_map("implicit_size", 120, 18, "orthogonal")
+	board.meta.erase("w")
+	if not Maps.write(manifest, "implicit_size", board):
+		check(false, "save a map with an implicit width")
+		return
+	await app._load_map_file(Maps.path_for(manifest, "implicit_size"))
+	var canvas: EditorCanvas = app.canvas
+	var edge := Vector2i(119, 17)
+	check(canvas.set_spawn_cell(edge) and not canvas.can_move_spawn_to(Vector2i(120, 17)) \
+		and not canvas.can_move_spawn_to(Vector2i(119, 18)),
+		"moving the spawn uses the default width and the explicit height")
+	var result: Dictionary = await app._map_file_ctrl.commit_document("保存缺省宽度的地图")
+	var saved := Maps.read(manifest, "implicit_size")
+	var meta: Dictionary = saved.get("meta", {})
+	var spawn: Array = saved.get("spawn", [])
+	check(result.status == "ok" and not meta.has("w") and meta.get("h") == 18 \
+		and spawn.size() == 2 and spawn[0] == edge.x and spawn[1] == edge.y,
+		"ordinary save preserves omitted width and explicit height: " + str([result, meta, spawn]))
 
 func author_resize(app, manifest: Dictionary) -> void:
 	manifest.assets.append({"id": "resize-refs", "kind": "entity", "fields": [

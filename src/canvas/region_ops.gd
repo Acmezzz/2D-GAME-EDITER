@@ -193,15 +193,14 @@ func _check_region_bounds(snapshot: Dictionary, source: Vector2i, target: Vector
 	if grid == null:
 		grid = cvs.grid
 	var meta: Dictionary = cvs.map_data.get("meta", {})
-	var w := int(meta.get("w", 0))
-	var h := int(meta.get("h", 0))
+	var size := MapFormat.dimensions(meta)
 	var groups: Array = (snapshot.get("tiles", {}) as Dictionary).values()
 	groups.append(snapshot.get("collision", []))
 	for rows in groups:
 		for row in rows:
 			var cell := Vector2i(int(row[0]), int(row[1]))
 			var offset: Vector2i = cell if relative else grid.relative_cell(cell, source)
-			if not grid.cell_in_map(grid.cell_from_offset(target, offset), w, h):
+			if not grid.cell_in_map(grid.cell_from_offset(target, offset), size.x, size.y):
 				cvs._hint("区域操作已取消：目标的瓦片或碰撞超出地图")
 				return false
 	return true

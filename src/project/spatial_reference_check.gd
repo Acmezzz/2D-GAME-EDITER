@@ -4,7 +4,7 @@ extends RefCounted
 const MapStore := preload("res://src/map/map_store.gd")
 const AssetDecl := preload("res://src/assets/asset_decl.gd")
 const RefFields := preload("res://src/content/ref_fields.gd")
-const K := preload("res://src/core/constants.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 const EdgeRef := preload("res://src/map/edge_ref.gd")
 const CellGraphScript := preload("res://src/map/cell_graph.gd")
 const ReferenceIndex := preload("res://src/project/reference_index.gd")
@@ -42,8 +42,10 @@ static func removed_targets(before: Dictionary, after: Dictionary) -> bool:
 		return result
 	var remaining: Dictionary = ids.call(after)
 	var old: Dictionary = ids.call(before)
+	var before_size := MapFormat.dimensions(before.get("meta", {}))
+	var after_size := MapFormat.dimensions(after.get("meta", {}))
 	return old.keys().any(func(key): return not remaining.has(key)) \
-		or before.meta.get("w", 0) > after.meta.get("w", 0) or before.meta.get("h", 0) > after.meta.get("h", 0)
+		or before_size.x > after_size.x or before_size.y > after_size.y
 
 static func blocked_removals(manifest: Dictionary, before: Dictionary, after: Dictionary, staged: Array) -> String:
 	if before.is_empty() or not removed_targets(before, after):
@@ -353,11 +355,10 @@ static func _edge_ref_problem(manifest: Dictionary, data: Dictionary, val, overr
 	var g: GridSpace = GridSpace.resolve(tgt_meta, manifest).get("grid") as GridSpace
 	var ea := Vector2i(int(ends[0][0]), int(ends[0][1]))
 	var eb := Vector2i(int(ends[1][0]), int(ends[1][1]))
-	var w := int(tgt_meta.get("w", K.DEFAULT_MAP_W))
-	var h := int(tgt_meta.get("h", K.DEFAULT_MAP_H))
-	if not g.cell_in_map(ea, w, h) or not g.cell_in_map(eb, w, h):
+	var size := MapFormat.dimensions(tgt_meta)
+	if not g.cell_in_map(ea, size.x, size.y) or not g.cell_in_map(eb, size.x, size.y):
 		return {"message": "格边引用超出目标地图范围: %s" % e_code}
-	if EdgeRef.segment(g, ea, eb, w, h).is_empty():
+	if EdgeRef.segment(g, ea, eb, size.x, size.y).is_empty():
 		return {"message": "格边引用的两格在地图里不相邻: %s" % e_code}
 	var cell = v.get("cell", null)
 	if not cell is Array or cell.size() != 2 or cell[0] != ea.x or cell[1] != ea.y:

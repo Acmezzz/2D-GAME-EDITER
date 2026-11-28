@@ -8,6 +8,7 @@ const Id := preload("res://src/content/content_id.gd")
 const MapStore := preload("res://src/map/map_store.gd")
 const RefIndex := preload("res://src/project/reference_index.gd")
 const MapViewData := preload("res://src/map/map_view_data.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 const GraphTiles := preload("res://src/map/cell_graph_tiles.gd")
 const MAX_TILE_IMPORT := 2048
 
@@ -291,7 +292,7 @@ static func open(app) -> void:
 	import_row.add_child(join_existing)
 	body.add_child(import_row)
 	body.move_child(import_row, columns.get_index())
-	preview.map_bounds = cvs.grid.map_bounds(Rect2i(0, 0, int(meta.get("w", 1)), int(meta.get("h", 1))))
+	preview.map_bounds = cvs.grid.map_bounds(Rect2i(Vector2i.ZERO, MapFormat.dimensions(meta)))
 	visual.add_child(preview)
 	visual.add_child(Kit.hint_label("拖动顶点 · Shift + 单击边插点 · 右击顶点删除", 340))
 	link_toggle.toggled.connect(func(enabled: bool):
@@ -407,10 +408,9 @@ static func open(app) -> void:
 			var selected_space = spaces.get(state.space, {})
 			sid = str(state.space) if state.space is String and selected_space is Dictionary \
 				and selected_space.get("layer", "") == lid else lid
-		var width := int(meta.get("w", 1))
-		var height := int(meta.get("h", 1))
+		var size := MapFormat.dimensions(meta)
 		var tile_grid: GridSpace = cvs.tile_grid_for_layer(cvs._layer_index_of(lid))
-		var bounds := Rect2i(0, 0, GridSpace.cell_columns(width, tile_grid.is_tri()), height)
+		var bounds := Rect2i(0, 0, GridSpace.cell_columns(size.x, tile_grid.is_tri()), size.y)
 		if limit_to_region.button_pressed:
 			bounds = bounds.intersection(region)
 		var occupied := _tile_cells_in(layer, bounds)
@@ -419,7 +419,7 @@ static func open(app) -> void:
 			return
 		var plan := GraphTiles.plan(graph, tile_grid, lid, sid, occupied, join_existing.button_pressed,
 			func(cell: Vector2i) -> bool:
-				return tile_grid.cell_in_map(cell, width, height) \
+				return tile_grid.cell_in_map(cell, size.x, size.y) \
 					and layer.get_cell_source_id(cell) != -1)
 		if plan.has("error"):
 			notice.text = plan.error

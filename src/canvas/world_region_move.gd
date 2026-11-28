@@ -2,6 +2,7 @@ extends RefCounted
 ## Move or copy a canvas-space selection across the map's editable layers.
 
 const CanvasSnapshot := preload("res://src/canvas/canvas_snapshot.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 const ClonePlan := preload("res://src/content/clone_plan.gd")
 const GraphClip := preload("res://src/map/cell_graph_clip.gd")
 const EdgeRef := preload("res://src/map/edge_ref.gd")
@@ -51,7 +52,7 @@ func begin_move(pos: Vector2) -> void:
 
 func _collect(moving: bool) -> Dictionary:
 	var groups := []
-	var meta: Dictionary = cvs.map_data.meta
+	var size := MapFormat.dimensions(cvs.map_data.meta)
 	var collision_index: int = cvs.collision_index()
 	for li: int in range(collision_index + 1):
 		var root_collision := li == collision_index
@@ -67,8 +68,8 @@ func _collect(moving: bool) -> Dictionary:
 				if selection.has_point(xf * grid.cell_center_px(cell)):
 					rows.append([cell.x, cell.y, cvs._collision_meta.get(cell, {})])
 		else:
-			var cols := int(meta.w) * (2 if grid.is_tri() else 1)
-			var all: Array = cvs._region_ops_ctrl._tile_rows_in_rect(layer, lid, Rect2i(0, 0, cols, int(meta.h)))
+			var cols := GridSpace.cell_columns(size.x, grid.is_tri())
+			var all: Array = cvs._region_ops_ctrl._tile_rows_in_rect(layer, lid, Rect2i(0, 0, cols, size.y))
 			for row in all:
 				if selection.has_point(xf * grid.cell_center_px(Vector2i(row[0], row[1]))):
 					rows.append(row)
@@ -167,7 +168,8 @@ func _paste_origin(pos: Vector2, clip: Dictionary) -> Vector2:
 func _plan_spawn(plan: Dictionary, world: Vector2, action: String) -> void:
 	var grid: GridSpace = cvs.grid
 	var cell: Vector2i = cvs.root_cell(world)
-	if grid.cell_in_map(cell, int(cvs.map_data.meta.w), int(cvs.map_data.meta.h)):
+	var size := MapFormat.dimensions(cvs.map_data.meta)
+	if grid.cell_in_map(cell, size.x, size.y):
 		plan.spawn = cell
 	else:
 		plan.error = "目标出生点超出地图，未%s。" % action
@@ -231,8 +233,8 @@ func paste_at(pos: Vector2) -> void:
 	var map_edge := Callable()
 	if clip.has("edge_origin"):
 		var edge: Dictionary = clip.edge_origin
-		map_edge = EdgeRef.region_mapper(edge.grid, Vector2i(source.meta.w, source.meta.h), edge.frame,
-			edge.area, cvs.grid, Vector2i(cvs.map_data.meta.w, cvs.map_data.meta.h),
+		map_edge = EdgeRef.region_mapper(edge.grid, MapFormat.dimensions(source.meta), edge.frame,
+			edge.area, cvs.grid, MapFormat.dimensions(cvs.map_data.meta),
 			cvs.layer_xform(cvs.collision_index()), origin)
 	var clone := ClonePlan.build(
 		{"data": {"meta": source.meta, "objects": clip.objects}, "manifest": cvs.manifest,
@@ -278,7 +280,7 @@ func preview(pos: Vector2) -> void:
 	cvs.queue_redraw()
 
 func _plan(groups: Array, delta: Vector2, action := "搬动") -> Dictionary:
-	var meta: Dictionary = cvs.map_data.meta
+	var size := MapFormat.dimensions(cvs.map_data.meta)
 	var positions := []
 	for group in groups:
 		var layer: TileMapLayer = group.layer
@@ -293,7 +295,7 @@ func _plan(groups: Array, delta: Vector2, action := "搬动") -> Dictionary:
 			var point: Vector2 = cvs.to_layer_local(group.li, delta + group.centers[i]) \
 				if group.has("centers") else grid.cell_center_px(src) + local_delta
 			var dst := grid.pick_cell(point)
-			if not grid.cell_in_map(dst, int(meta.w), int(meta.h)):
+			if not grid.cell_in_map(dst, size.x, size.y):
 				return {"error": "目标格 %s 超出地图，未%s。" % [str(dst), action]}
 			if assigned.has(dst):
 				return {"error": "多个源格落到 %s，未%s。" % [str(dst), action]}
@@ -362,8 +364,7 @@ func finish(snap: Dictionary) -> void:
 	cvs._hint("已跨层搬动选区（Ctrl+Z 撤销）。")
 
 func _edge_mapper(area: Rect2, delta: Vector2) -> Callable:
-	var meta: Dictionary = cvs.map_data.meta
-	var size := Vector2i(meta.w, meta.h)
+	var size := MapFormat.dimensions(cvs.map_data.meta)
 	var frame: Transform2D = cvs.layer_xform(cvs.collision_index())
 	return EdgeRef.region_mapper(cvs.grid, size, frame, area, cvs.grid, size, frame, area.position + delta)
 

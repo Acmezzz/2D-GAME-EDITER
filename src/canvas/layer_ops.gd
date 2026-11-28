@@ -5,6 +5,7 @@ extends RefCounted
 const ContentIdRef := preload("res://src/content/content_id.gd")
 const TileLayerConvert := preload("res://src/map/tile_layer_convert.gd")
 const LayerStack := preload("res://src/map/layer_stack.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 
 var cvs   # editor_canvas 宿主
 
@@ -299,7 +300,7 @@ func prepare_tile_layer_copy(lid: String, title: String, spec: Dictionary, by_ce
 		return {"error": str(resolved.issues[0].message)}
 	var source: GridSpace = cvs.tile_grid_for_layer(i)
 	var target: GridSpace = resolved.grid
-	var size := Vector2i(int(snapshot.meta.get("w", 1)), int(snapshot.meta.get("h", 1)))
+	var size := MapFormat.dimensions(snapshot.meta)
 	var plan := TileLayerConvert.plan(rows, source, target, size, by_center)
 	if plan.outside > 0 or plan.collisions > 0:
 		return plan

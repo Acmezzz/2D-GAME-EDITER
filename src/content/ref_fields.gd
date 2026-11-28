@@ -31,6 +31,7 @@ const ENTITY_PREFIX := "entity:"
 const CONTENT_PREFIX := "content:"
 
 const MapStore := preload("res://src/map/map_store.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 const AssetDecl := preload("res://src/assets/asset_decl.gd")
 const ReferenceIndex := preload("res://src/project/reference_index.gd")
 const ConditionDecls := preload("res://src/content/condition_decl.gd")
@@ -307,8 +308,9 @@ static func edge_map(manifest: Dictionary, map_key: String) -> Dictionary:
 	return MapStore.read(manifest, str(rm.key)) if rm.status == "ok" else {}
 
 static func edge_context(meta: Dictionary, manifest: Dictionary) -> Dictionary:
+	var size := MapFormat.dimensions(meta)
 	return {"code": str(meta.get("code", "")), "grid": GridSpace.resolve(meta, manifest).grid,
-		"w": int(meta.get("w", 120)), "h": int(meta.get("h", 56))}
+		"w": size.x, "h": size.y}
 
 static func edge_at_coordinates(context: Dictionary, coordinates: String) -> Dictionary:
 	var ends := EdgeRef.parse_edge(coordinates)
@@ -339,8 +341,7 @@ static func edge_candidates_of(data: Dictionary, manifest: Dictionary) -> Array:
 	return occupied_edge_options(grid, meta, occ)
 
 static func occupied_edge_options(grid: GridSpace, meta: Dictionary, occ: Dictionary) -> Array:
-	var w := int(meta.get("w", 120))
-	var h := int(meta.get("h", 56))
+	var size := MapFormat.dimensions(meta)
 	var code := str(meta.get("code", ""))
 	var options := {}
 	for a: Vector2i in occ:
@@ -348,7 +349,7 @@ static func occupied_edge_options(grid: GridSpace, meta: Dictionary, occ: Dictio
 			if not occ.has(b):
 				continue
 			var edge := EdgeRef.canonical_edge(a, b)
-			if options.has(edge) or EdgeRef.segment(grid, a, b, w, h).is_empty():
+			if options.has(edge) or EdgeRef.segment(grid, a, b, size.x, size.y).is_empty():
 				continue
 			var value := EdgeRef.value_of(code, a, b)
 			options[edge] = {"v": JSON.stringify(value), "t": edge.replace("|", " — ")}

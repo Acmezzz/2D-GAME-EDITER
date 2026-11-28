@@ -6,6 +6,7 @@ const Generators := preload("res://src/project/map_generators.gd")
 const Runner := preload("res://src/project/game_preview.gd")
 const FrameDialog := preload("res://src/ui/game_frame_dialog.gd")
 const Maps := preload("res://src/map/map_store.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 
 var _app
 var _source: Dictionary
@@ -206,8 +207,9 @@ func _run() -> void:
 	var tiles := 0
 	for cells in map.get("tiles", {}).values():
 		tiles += cells.size()
+	var dimensions := MapFormat.dimensions(map.meta)
 	_status.text = "生成完成：%d × %d 格 · %d 瓦片 · %d 碰撞格 · %d 摆放物" % [
-		map.meta.get("w", 120), map.meta.get("h", 56), tiles, map.get("collision", []).size(), map.get("objects", []).size()]
+		dimensions.x, dimensions.y, tiles, map.get("collision", []).size(), map.get("objects", []).size()]
 	if not decoded.warnings.is_empty():
 		var issue: Dictionary = decoded.warnings[0]
 		_status.text += "\n%d 条警告，首条：%s · %s" % [decoded.warnings.size(), issue.path, issue.message]

@@ -132,9 +132,7 @@ func _update_layer_parallax(camera: Vector2) -> void:
 	# 补偿视差后，平移相机时层在屏幕上的位移为 -相机位移 × parallax × zoom。
 	# offset/scale 在 load_data 时已作用到层容器；这里只补视差分量。
 	var meta: Dictionary = map_data.get("meta", {}) if map_data != null else {}
-	var mw := int(meta.get("w", 0)) * tile_w
-	var mh := int(meta.get("h", 0)) * tile_h
-	var center := Vector2(mw * 0.5, mh * 0.5)
+	var center := Vector2(MapFormat.dimensions(meta)) * Vector2(tile_w, tile_h) * 0.5
 	for n in layer_ents:
 		var root := n as Node2D
 		if root == null or not is_instance_valid(root):
@@ -603,7 +601,8 @@ func _drag_spawn_to(pos: Vector2) -> void:
 		queue_redraw()
 
 func can_move_spawn_to(cell: Vector2i) -> bool:
-	return not is_layer_locked(collision_index()) and grid.cell_in_map(cell, int(map_data.meta.w), int(map_data.meta.h))
+	var size := MapFormat.dimensions(map_data.meta)
+	return not is_layer_locked(collision_index()) and grid.cell_in_map(cell, size.x, size.y)
 
 func set_spawn_cell(cell: Vector2i) -> bool:
 	return can_move_spawn_to(cell) and _undo_history_ctrl.commit_spawn_position(spawn.position, grid.cell_center_px(cell))

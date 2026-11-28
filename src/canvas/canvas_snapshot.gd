@@ -1,7 +1,6 @@
 extends RefCounted
 ## Convert between canvas nodes and the persisted map representation.
 
-const Constants := preload("res://src/core/constants.gd")
 const MapViewData := preload("res://src/map/map_view_data.gd")
 const MapFormat := preload("res://src/map/map_format.gd")
 
@@ -121,21 +120,12 @@ static func extract(cvs) -> Dictionary:
 		if n == null or n.asset == "":
 			continue
 		olist.append(object_row(n))
-	var used = Rect2i()
-	for tn in cvs.layer_tiles:
-		used = used.merge((tn as TileMapLayer).get_used_rect())
-	if used.size == Vector2i.ZERO:
-		used = Rect2i(Vector2i.ZERO, Vector2i(Constants.DEFAULT_MAP_W, Constants.DEFAULT_MAP_H))
 	# 保留顶层和 meta 的游戏扩展字段。
 	var out: Dictionary = cvs.map_data.duplicate() if cvs.map_data is Dictionary else {}
 	for rebuilt in ["tiles", "collision", "objects", "entities", "spawn"]:
 		out.erase(rebuilt)
 	out = out.duplicate(true)
 	var meta: Dictionary = out.get("meta", {}) if out.get("meta", {}) is Dictionary else {}
-	if not meta.has("w"):
-		meta["w"] = int(used.end.x + 2)
-	if not meta.has("h"):
-		meta["h"] = int(used.end.y + 2)
 	meta["name"] = cvs.cur_map_name
 	# 出生点使用根空间格坐标，不跟随活动层的偏移和缩放。
 	var sp: Vector2i = cvs.grid.pick_cell(cvs.spawn.position)

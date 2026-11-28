@@ -389,4 +389,14 @@ func test_map_view_scene_bounds() -> void:
 	eq(MapViewData.xform_rect(Transform2D(0.0, Vector2(2, 2), 0.0, Vector2(8, 8)),
 		Rect2(0, 0, 10, 10)), Rect2(8, 8, 20, 20), "仿射盒 = 平移 + 缩放")
 
+func test_scene_bounds_with_optional_dimensions() -> void:
+	var manifest := {"tileSize": 16}
+	for projection in ["orthogonal", "isometric", "hexagonal"]:
+		var implicit := {"meta": {"gridProjection": projection}}
+		var explicit := {"meta": {"gridProjection": projection, "w": 120, "h": 56}}
+		eq(MapViewData.scene_bounds(implicit, manifest), MapViewData.scene_bounds(explicit, manifest),
+			"省略宽高时，%s 空图与显式默认尺寸取景一致" % projection)
+	eq(MapViewData.scene_bounds({"meta": {"h": 12}}, manifest).size, Vector2(1920, 192),
+		"只省略宽时保留显式高度")
+
 

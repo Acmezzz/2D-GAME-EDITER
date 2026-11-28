@@ -6,6 +6,7 @@ extends RefCounted
 ## 本模块不写盘、不改入参：新图名、新地图码与副本的实例/内容身份由 C2 管线（duplicate_map）发行。
 
 const MapViewData := preload("res://src/map/map_view_data.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 const AssetDecl := preload("res://src/assets/asset_decl.gd")
 
 const PRESETS := ["orthogonal", "isometric", "hexagonal"]
@@ -40,8 +41,7 @@ static func plan(data: Dictionary, manifest: Dictionary, target: String, target_
 	if src_g.projection == dst_g.projection and src_g.has_basis == dst_g.has_basis \
 			and src_g.basis_u == dst_g.basis_u and src_g.basis_v == dst_g.basis_v:
 		return {"ok": false, "error": "目标格空间与当前相同：无需转换"}
-	var w := int(meta.get("w", 1))
-	var h := int(meta.get("h", 1))
+	var size := MapFormat.dimensions(meta)
 	var warnings: Array = []
 	var objects_out: Array = []
 	var src_objects: Array = data.get("objects", []) if data.get("objects", null) is Array else []
@@ -79,7 +79,7 @@ static func plan(data: Dictionary, manifest: Dictionary, target: String, target_
 		# 出生点用整数格号表达；目标格中心可与原像素不同。
 		var center: Vector2 = src_g.cell_center_px(Vector2i(int(spawn[0]), int(spawn[1])))
 		var cell: Vector2i = dst_g.pick_cell(center)
-		var bounded := cell.clamp(Vector2i.ZERO, Vector2i(GridSpace.cell_columns(w, dst_g.is_tri()) - 1, h - 1))
+		var bounded := cell.clamp(Vector2i.ZERO, Vector2i(GridSpace.cell_columns(size.x, dst_g.is_tri()) - 1, size.y - 1))
 		if bounded != cell:
 			warnings.append("出生点换算后越界：%s → %s（最近界内格）。请在副本中确认落点。" % [cell, bounded])
 		spawn_out = [bounded.x, bounded.y]

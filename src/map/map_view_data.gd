@@ -4,6 +4,7 @@ extends RefCounted
 ## PNG 概览允许色块简化，但与内容预览共用格形、层变换和落位规则。
 
 const GridSpaceScript := preload("res://src/canvas/grid_space.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 
 static func object_segment(policy: String) -> int:
 	match policy:
@@ -113,10 +114,9 @@ static func anchor_px(data: Dictionary, manifest: Dictionary, layer_id: String, 
 ## include_layers=false = 只要根边界（数据坐标下的俯视概览用）。
 static func scene_bounds(data: Dictionary, manifest: Dictionary, include_layers := true) -> Rect2:
 	var meta: Dictionary = data.get("meta", {}) if data.get("meta", {}) is Dictionary else {}
-	var w := maxi(int(meta.get("w", 1)), 1)
-	var h := maxi(int(meta.get("h", 1)), 1)
+	var size := MapFormat.dimensions(meta)
 	var g := effective_grid(data, manifest)
-	var base: Rect2 = g.map_bounds(Rect2i(0, 0, w, h))
+	var base: Rect2 = g.map_bounds(Rect2i(Vector2i.ZERO, size))
 	if not include_layers:
 		return base
 	var bounds := base
@@ -127,7 +127,7 @@ static func scene_bounds(data: Dictionary, manifest: Dictionary, include_layers 
 		bounds = bounds.merge(xform_rect(lxf, base))
 		if row.has("tileGrid"):
 			var own := tile_grid_of(row, manifest, g)
-			bounds = bounds.merge(xform_rect(lxf, own.map_bounds(Rect2i(0, 0, w, h))))
+			bounds = bounds.merge(xform_rect(lxf, own.map_bounds(Rect2i(Vector2i.ZERO, size))))
 	return bounds
 
 ## 矩形过仿射变换后的轴对齐包围盒（层变换扩边界用）。

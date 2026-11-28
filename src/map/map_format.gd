@@ -16,6 +16,10 @@ extends RefCounted
 ## v7：瓦片条目 5 元 → 6 元 [x,y,资产id,ax,ay,alt]（第 6 位 = 变换位 0-7：bit0 水平翻转、
 ## bit1 垂直翻转、bit2 转置(90°)，0 缺省不可省）；meta.layers[] 增可选 blend（mix 省略/add/mul）。
 const VERSION := 7
+const K := preload("res://src/core/constants.gd")
+
+static func dimensions(meta: Dictionary) -> Vector2i:
+	return Vector2i(int(meta.get("w", K.DEFAULT_MAP_W)), int(meta.get("h", K.DEFAULT_MAP_H)))
 
 ## —— 瓦片变换位（编辑器口径 0-7） ——
 ## Godot 的 alternative_tile 把变换编在第 12/13/14 位（FLIP_H=4096 / FLIP_V=8192 / TRANSPOSE=16384）；

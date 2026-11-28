@@ -5,7 +5,7 @@ extends RefCounted
 
 const GridSpaceScript := preload("res://src/canvas/grid_space.gd")
 const UiKitScript := preload("res://src/ui/ui_kit.gd")
-const K := preload("res://src/core/constants.gd")
+const MapFormat := preload("res://src/map/map_format.gd")
 
 ## 现有条目计数：{tiles, collision, objects}
 static func counts(d: Dictionary) -> Dictionary:
@@ -41,17 +41,14 @@ static func plan(d: Dictionary, nw: int, nh: int, triangular: bool) -> Dictionar
 	result.meta["h"] = nh
 	return {"map": result, "crop": count, "spawn": spawn}
 
-static func _keeps_extent(d: Dictionary, nw: int, nh: int) -> bool:
-	var meta: Dictionary = d.get("meta", {})
-	return meta.has("w") and meta.has("h") and nw >= int(meta.w) and nh >= int(meta.h)
-
 static func crop_counts(d: Dictionary, nw: int, nh: int, triangular := false) -> Dictionary:
 	return _crop(d, nw, nh, triangular, false)
 
 ## 扩大时保留界外数据；瓦片和碰撞用拓扑列，摆放物用连续坐标。
 static func _crop(d: Dictionary, nw: int, nh: int, triangular: bool, apply: bool) -> Dictionary:
 	var out := {"tiles": 0, "collision": 0, "objects": 0}
-	if _keeps_extent(d, nw, nh):
+	var size := MapFormat.dimensions(d.get("meta", {}))
+	if nw >= size.x and nh >= size.y:
 		return out
 	var columns := GridSpaceScript.cell_columns(nw, triangular)
 	var layers := _layer_columns(d, nw)
@@ -92,6 +89,7 @@ static func open(app) -> void:
 		app._set_status("无地图：先新建或打开一张地图")
 		return
 	var meta: Dictionary = app.canvas.map_data.get("meta", {})
+	var size := MapFormat.dimensions(meta)
 	var base: Dictionary = app.canvas.extract()
 	if base.is_empty():   # 重建窗口哨兵：此刻读不到可裁剪的数据，别让预览数字是假的
 		app._set_status(" 地图重建中，请稍后再试")
@@ -111,13 +109,13 @@ static func open(app) -> void:
 	w_edit.min_value = 8
 	w_edit.max_value = 4000
 	w_edit.step = 1
-	w_edit.value = int(meta.get("w", K.DEFAULT_MAP_W))
+	w_edit.value = size.x
 	row.add_child(UiKitScript.field_row("宽", w_edit))
 	var h_edit := SpinBox.new()
 	h_edit.min_value = 8
 	h_edit.max_value = 4000
 	h_edit.step = 1
-	h_edit.value = int(meta.get("h", K.DEFAULT_MAP_H))
+	h_edit.value = size.y
 	row.add_child(UiKitScript.field_row("高", h_edit))
 	# E3：裁剪前先列数量（当前总量 + 目标尺寸会裁掉多少），别让人盲着按应用
 	var counts_lbl := UiKitScript.hint_label("", 460)
@@ -127,7 +125,7 @@ static func open(app) -> void:
 		var crop := crop_counts(base, int(w_edit.value), int(h_edit.value), triangular)
 		var cut: int = int(crop.tiles) + int(crop.collision) + int(crop.objects)
 		var head := "当前 %d×%d：瓦片 %d · 碰撞 %d · 摆放物 %d" % [
-			int(meta.get("w", K.DEFAULT_MAP_W)), int(meta.get("h", K.DEFAULT_MAP_H)),
+			size.x, size.y,
 			int(cur.tiles), int(cur.collision), int(cur.objects)]
 		if cut > 0:
 			counts_lbl.text = head + "\n缩到 %d×%d 将裁掉：瓦片 %d · 碰撞 %d · 摆放物 %d（可撤销）" % [
