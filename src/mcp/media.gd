@@ -282,7 +282,7 @@ func render(args: Dictionary, batch: Dictionary) -> Dictionary:
 	var keep := func() -> bool: return app.manifest.get("_dir") == m._dir
 	for moment in times:
 		var subject := body.duplicate()
-		if capability in ["timelineFrame", "playtestFrame"]:
+		if capability in ["mapFrame", "timelineFrame", "playtestFrame"]:
 			subject["time"] = clock.sample(moment, unit)
 		var result := await Runner.render(app.get_tree(), m, capability, subject, size, args.get("locale", ""), keep, profile)
 		if result.error != "":

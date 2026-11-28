@@ -6,6 +6,7 @@ const CellGraph := preload("res://src/map/cell_graph.gd")
 const ViewData := preload("res://src/map/map_view_data.gd")
 const GridSpaceScript := preload("res://src/canvas/grid_space.gd")
 const MapFlow := preload("res://src/map/map_flow.gd")
+const VisualStyles := preload("res://src/project/visual_styles.gd")
 const K := preload("res://src/core/constants.gd")
 
 static func validate(data: Dictionary, manifest := {}, strict_bindings := true) -> Array[Dictionary]:
@@ -193,6 +194,9 @@ static func _validate_layers(meta: Dictionary, issues: Array[Dictionary], manife
 		# 层混合模式（v7）：缺省 mix（省略）；add/mul 写盘
 		if ldef.has("blend") and not (str(ldef.blend) in ["mix", "add", "mul"]):
 			_add(issues, "error", p + ".blend", "must be \"mix\" / \"add\" / \"mul\"")
+		if ldef.has(VisualStyles.LAYER_KEY):
+			for issue in VisualStyles.problems(manifest, ldef[VisualStyles.LAYER_KEY]):
+				_add(issues, issue.severity, p + ".visualStyle" + issue.suffix, issue.message)
 	return grids
 
 ## objects[] 校验：场景实例与实体实例同形，差别只在 code（仅 entity 合法）。
@@ -311,7 +315,7 @@ static func _validate_functions(raw, path: String, manifest: Dictionary, issues:
 				ids[id] = true
 		if item.has("mounted") and not item.mounted is bool:
 			_add(issues, "warning", p + ".mounted", "must be a boolean")
-		for key in ["content", "name"]:
+		for key in ["content", "name", "editorGroup"]:
 			if (item as Dictionary).has(key) and not ((item as Dictionary)[key] is String):
 				_add(issues, "error", p + "." + key, "must be a string")
 		if (item as Dictionary).has("order") and not ((item as Dictionary).order is int or (item as Dictionary).order is float):

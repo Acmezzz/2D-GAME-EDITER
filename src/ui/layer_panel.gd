@@ -8,6 +8,8 @@ var host:
 	get: return _host_ref.get_ref()
 var app    # 根应用（= host.app）
 const BasisFields := preload("res://src/ui/grid_basis_fields.gd")
+const LayerStyle := preload("res://src/ui/layer_style_dialog.gd")
+const Styles := preload("res://src/project/visual_styles.gd")
 const TILE_GRID_PRESETS := [
 	["沿用地图格", {}], ["独立正交", {"gridProjection": "orthogonal"}],
 	["独立等距", {"gridProjection": "isometric"}], ["独立六边", {"gridProjection": "hexagonal"}],
@@ -532,4 +534,11 @@ func _layer_mgr_params(i: int, decl: Dictionary) -> Control:
 		await app.canvas.layer_set_param(at, "scale", v)
 		_rebuild_layer_mgr()
 		app._editor_state_ctrl.sync_ui()))
+	if not Styles.styles(app.manifest).is_empty() or decl.has(Styles.LAYER_KEY):
+		var style = app.UiKitScript.button("视觉样式…", func():
+			_layer_mgr.hide()
+			LayerStyle.open(app, lid), "ghost")
+		style.name = "LayerVisualStyle_" + lid
+		style.tooltip_text = str(decl.get("visualStyle", {}).get("id", "由游戏按原样渲染"))
+		row.add_child(style)
 	return row

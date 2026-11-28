@@ -275,7 +275,7 @@ func message_for_binding(form: Control, value: String) -> void:
 
 func author_reactions(ce) -> void:
 	var panel: Control = ce._r_body
-	var first: Button = panel.find_child("BindingRow1", true, false)
+	var first: Button = ce.root.find_child("BindingRow1", true, false)
 	check(first != null, "switch starts with one mounted reaction")
 	if first == null:
 		return
@@ -287,7 +287,7 @@ func author_reactions(ce) -> void:
 		return
 	select_metadata(inherited_options[0], "TUCH")
 	message_for_binding(ce._form_block, "entered")
-	press(panel, "+ 添加功能 …")
+	press(ce.root, "+ 添加功能 …")
 	var candidate: PopupPanel = _visible_popup(ce.app)
 	for list in collect(candidate, "ItemList"):
 		for i in list.item_count:
@@ -304,6 +304,20 @@ func author_reactions(ce) -> void:
 	var options: Array = collect(panel, "OptionButton").filter(
 		func(item): return item.is_inside_tree() and item.item_count == 3 and item.get_item_metadata(1) == "TUCH")
 	select_metadata(options.back(), "LEAV")
+	var entered: Node = ce.root.find_child("BindingRow1", true, false)
+	var exited: Node = ce.root.find_child("BindingRow2", true, false)
+	check(entered != null and exited != null and entered.get_parent().get_meta("lane", "") == "trigger:TUCH"
+		and exited.get_parent().get_meta("lane", "") == "trigger:LEAV", "bindings are shown in distinct timing lanes")
+	var group := panel.find_child("BindingGroup", true, false) as LineEdit
+	group.text_submitted.emit("Outro")
+	exited = ce.root.find_child("BindingRow2", true, false)
+	var named: bool = exited != null and exited.get_parent().get_meta("lane", "") == "group:Outro"
+	var config := ce.root.find_child("InstanceParametersNode", true, false) as Button
+	var filter := ce.root.find_child("BindingLaneFilter", true, false) as OptionButton
+	select_metadata(filter, "group:Outro")
+	check(named and ce._current_fns()[1].trigger == "LEAV"
+		and config != null and ce.root.find_child("InstanceParametersNode", true, false) == null
+		and ce.root.find_child("BindingRow1", true, false) == null, "named groups are filterable and preserve trigger data")
 	message_for_binding(ce._form_block, "exited")
 	ce.remember_context()
 	press(panel, "↑")
@@ -489,6 +503,8 @@ func run():
 		"mapGenerators": {"slope_room": {"name": "Slope Room", "fields": [
 			{"id": "start", "name": "Starting column", "kind": "input", "type": "int", "min": 2, "max": 5, "default": 2},
 			{"id": "variant", "name": "Variant", "kind": "input", "type": "int", "min": 0, "max": 2, "default": 0}]}},
+		"visualStyles": {"water": {"name": "Water", "fields": [
+			{"id": "speed", "kind": "input", "type": "float", "min": 0, "max": 4, "default": 1}]}},
 		"preview": {"version": 1, "executable": OS.get_executable_path(), "capabilities": ["screenLayout", "mapFrame", "timelineFrame", "worldFrame", "generateMap"],
 			"args": ["--path", "%projectpath%", "--rendering-method", "gl_compatibility",
 				"--audio-driver", "Dummy", "--resolution", "240x160", "--"]}}
@@ -1573,6 +1589,7 @@ func run():
 	await author_tile_layer_conversion(app, manifest)
 	await author_world_region_move(app, manifest)
 	await author_frame_picks(app, manifest)
+	await author_visual_style(app, manifest)
 	await author_transformed_terrain(app, manifest)
 	await author_collision_batch(app, manifest)
 	await author_long_timeline(app, manifest)
@@ -2649,6 +2666,50 @@ func _frame_pick_at_world(pop: PopupPanel, point: Vector2) -> Vector2:
 		values.append(float(field.placeholder_text if field.text.is_empty() else field.text))
 	var frame: TextureRect = pop.find_child("MapGamePreviewFrame", true, false)
 	return Vector2(0.5, 0.5) + (point - Vector2(values[0], values[1])) * values[2] / frame.texture.get_size()
+
+func author_visual_style(app, manifest: Dictionary) -> void:
+	var map_name := "material_review"
+	var map := Maps.new_map(map_name, 12, 8)
+	var lid: String = map.meta.layers[0].id
+	check(Maps.write(manifest, map_name, map), "write visual style test map")
+	await app._load_map_file(Maps.path_for(manifest, map_name))
+	app._layout_ctrl._open_layer_manager()
+	var manager := _visible_popup(app)
+	var style := manager.find_child("LayerVisualStyle_" + lid, true, false) as Button
+	style.pressed.emit()
+	var dialog := _visible_popup(app)
+	select_metadata(dialog.find_child("VisualStylePicker", true, false), "water")
+	var speed := dialog.find_child("VisualStyleField_speed", true, false) as SpinBox
+	speed.value = 2.0
+	press(dialog, "预览当前参数…")
+	var preview := dialog.get_children().filter(func(n): return n is PopupPanel and n.visible).back() as PopupPanel
+	var time := preview.find_child("MapGamePreviewTime", true, false) as LineEdit
+	var frame := preview.find_child("MapGamePreviewFrame", true, false) as TextureRect
+	var render := preview.find_child("MapGamePreviewRender", true, false) as Button
+	var red := []
+	for seconds in ["0", "0.25"]:
+		time.text = seconds
+		render.pressed.emit()
+		var deadline := Time.get_ticks_msec() + 13000
+		while is_instance_valid(render) and render.disabled and Time.get_ticks_msec() < deadline:
+			await create_timer(0.08).timeout
+		if not is_instance_valid(frame) or frame.texture == null:
+			check(false, "shader preview returns a frame at " + seconds)
+			return
+		red.append(frame.texture.get_image().get_pixel(8, 8).r)
+	check(red[0] < 0.02 and absf(red[1] - 0.5) < 0.02,
+		"the game's shader uses both the draft speed and the requested time")
+	check(not app.canvas.layers_decl()[0].has("visualStyle"), "preview leaves the working layer unedited")
+	preview.hide()
+	await process_frame
+	press(dialog, "应用样式")
+	await process_frame
+	check(app.canvas.layers_decl()[0].get("visualStyle") == {"id": "water", "params": {"speed": 2.0}},
+		"apply writes the style to the layer")
+	check(await app._on_save(), "publish the visual style with the map")
+	var readback := Maps.read(manifest, map_name)
+	check(readback.meta.layers[0].get("visualStyle") == {"id": "water", "params": {"speed": 2.0}},
+		"visual style round-trips in the published document")
 
 func author_frame_picks(app, manifest: Dictionary) -> void:
 	var map := Maps.new_map("frame_pick", 10, 10, "orthogonal")

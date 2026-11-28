@@ -16,6 +16,8 @@ const MapGenerators := preload("res://src/project/map_generators.gd")
 const MapFlow := preload("res://src/map/map_flow.gd")
 const ProjectSlots := preload("res://src/project/project_content_slots.gd")
 const EventLayers := preload("res://src/project/event_layers.gd")
+const VisualStyles := preload("res://src/project/visual_styles.gd")
+const Numeric := preload("res://src/content/keyframe_curve.gd")
 
 ## input 字段类型白名单（与 field_widgets 一一对应）：新增类型必须同时有控件分支。
 const Keyframes := preload("res://src/content/keyframe_curve.gd")
@@ -75,6 +77,7 @@ static func _validate_top_level(data: Dictionary, issues: Array[Dictionary]) -> 
 	_validate_viewports(data, issues)
 	_validate_views(data, issues)
 	_validate_screen_modules(data, issues)
+	_validate_visual_styles(data, issues)
 	_validate_startup(data, issues)
 	if data.has("screenSize"):
 		var ss = data["screenSize"]
@@ -82,6 +85,44 @@ static func _validate_top_level(data: Dictionary, issues: Array[Dictionary]) -> 
 				or not ((ss as Array)[0] is int or (ss as Array)[0] is float) \
 				or not ((ss as Array)[1] is int or (ss as Array)[1] is float):
 			_add(issues, "error", "screenSize", "must be [w, h] numbers")
+
+static func _validate_visual_styles(data: Dictionary, issues: Array[Dictionary]) -> void:
+	var raw = data.get(VisualStyles.KEY, {})
+	if not raw is Dictionary:
+		_add(issues, "error", VisualStyles.KEY, "must be an object keyed by style ID")
+		return
+	for id in raw:
+		var path := VisualStyles.KEY + "." + str(id)
+		var decl = raw[id]
+		if not id is String or id.strip_edges().is_empty() or not decl is Dictionary or not decl.get("name", id) is String:
+			_add(issues, "error", path, "must have a non-empty style ID and an object declaration")
+			continue
+		var fields = decl.get("fields", [])
+		if not fields is Array:
+			_add(issues, "error", path + ".fields", "must be an array")
+			continue
+		_validate_fields(fields, path + ".fields", issues, false, "module")
+		for field in fields:
+			if not field is Dictionary:
+				continue
+			var at := path + ".fields." + str(field.get("id", ""))
+			var valid := true
+			if field.get("kind") == "choice":
+				var options = field.get("options")
+				valid = not field.get("multiple", false) and options is Array and not options.is_empty() and options.all(
+					func(option): return option is String or (option is Dictionary and option.get("v") is String and option.get("t") is String))
+			else:
+				valid = field.get("type") in VisualStyles.TYPES
+				for key in ["min", "max", "step"]:
+					if field.has(key) and not Numeric.number(field[key]):
+						valid = false
+				if valid:
+					valid = field.get("min", -INF) <= field.get("max", INF) and field.get("step", 1) > 0.0 \
+						and field.get("dims", 2) in [2, 3]
+			if not valid:
+				_add(issues, "error", at, "use a declared scalar or vector parameter, or a single choice with static options")
+			elif field.has("default") and not VisualStyles.field_accepts(field, field.default):
+				_add(issues, "error", at + ".default", "does not match the parameter declaration")
 
 static func _validate_startup(data: Dictionary, issues: Array[Dictionary]) -> void:
 	if not data.has("startup"):

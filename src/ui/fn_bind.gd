@@ -1,12 +1,12 @@
 extends RefCounted
-## 功能绑定块（附加功能行 + 添加菜单 + 行操作）：从 content_editor.gd 拆出的控制器。宿主 = content_editor 实例（host 引用）。
+## 实例编排画布和绑定操作。线条只表示归属和显示顺序。
 ## repeatable 声明允许从菜单添加同功能的独立绑定；继承行与附加行分开识别。
 
 const Kit := preload("res://src/ui/ui_kit.gd")
 const Th := preload("res://src/ui/ui_theme.gd")
 const FunctionDecls := preload("res://src/content/function_decl.gd")
 const Catalog := preload("res://src/content/authoring_catalog.gd")
-const RIGHT_W := 360
+const Assets := preload("res://src/assets/asset_decl.gd")
 
 # content_editor 持有该子控制器；反向只保留弱引用，切换项目时可释放。
 var _host_ref: WeakRef
@@ -14,7 +14,8 @@ var host:
 	get: return _host_ref.get_ref()
 var app    # 根应用（= host.app）
 var _render_generation := 0
-var _rows_scroll: ScrollContainer
+var _graph_scroll: ScrollContainer
+var _graph_instance: EntityNode
 var _binding_filter := "__all"
 var _recent_functions: Array = []
 
@@ -51,13 +52,19 @@ func _mount_codes() -> Dictionary:
 func _open_lib(i: int) -> void:
 	host._open_lib(i)
 
-func _build_fn_block() -> Control:
+func build_graph() -> Control:
 	_render_generation += 1
-	var box := Kit.vbox(6)
-	box.add_child(Kit.section_header("功能编排", null))
+	var box := Kit.vbox(8)
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var spr := _current_spr()
+	if spr == null:
+		box.add_child(Kit.empty_state("◇", "选一个实例", "从左侧实例列表或「地图定位」选择。"))
+		return box
 	var fns := _current_fns()
-	var bar := Kit.hbox(6)
+	var fields: Array = Assets.by_id(manifest, spr.asset).get("fields", [])
+	var bar := HFlowContainer.new()
 	box.add_child(bar)
+	bar.add_child(Kit.section_label("功能编排"))
 	var add := Kit.button("+ 添加功能 …", func(): _open_candidates(-1), "plain")
 	add.disabled = _function_index().is_empty()
 	bar.add_child(add)
@@ -65,65 +72,156 @@ func _build_fn_block() -> Control:
 		var after := Kit.button("在 #%d 后插入…" % (_selected_fn + 1), func(): _open_candidates(_selected_fn), "ghost")
 		after.disabled = add.disabled
 		bar.add_child(after)
-	if fns.is_empty():
-		box.add_child(Kit.hint_label("这个实例还没有功能。", RIGHT_W - 40))
+	if fns.is_empty() and fields.is_empty():
+		box.add_child(Kit.empty_state("", "这个实例还没有功能", "点击「添加功能」开始编排。"))
 		return box
-	box.add_child(Kit.button("把这组绑定追加到其他实例…", _copy_bindings, "ghost"))
 
 	var filter := OptionButton.new()
+	filter.name = "BindingLaneFilter"
 	filter.fit_to_longest_item = false
-	var timings := {"__all": "全部时机", "": "默认时机"}
-	for row in fns:
-		var code := str(row.get("trigger", ""))
-		if code != "":
-			timings[code] = FunctionDecls.trigger_options(manifest, _resolve_fn(row).id).get(code, code)
-	if not timings.has(_binding_filter):
+	filter.custom_minimum_size.x = 152
+	filter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var names := {}
+	var lanes := {}
+	for i in fns.size():
+		var row: Dictionary = fns[i]
+		var lane := _lane_key(row)
+		if not lanes.has(lane):
+			lanes[lane] = []
+			names[lane] = row.get("editorGroup", "") if lane.begins_with("group:") else _timing_name(row)
+		lanes[lane].append(i)
+	if spr != _graph_instance or not lanes.has(_binding_filter):
 		_binding_filter = "__all"
-	for code in timings:
-		filter.add_item(timings[code])
-		filter.set_item_metadata(filter.item_count - 1, code)
-		if code == _binding_filter:
+	filter.add_item("全部编排")
+	filter.set_item_metadata(0, "__all")
+	for lane in lanes:
+		filter.add_item("%s · %d" % [names[lane], lanes[lane].size()])
+		filter.set_item_metadata(filter.item_count - 1, lane)
+		if lane == _binding_filter:
 			filter.select(filter.item_count - 1)
+	var previous_filter := filter.selected
 	filter.item_selected.connect(func(i: int):
 		if not commit():
+			filter.select(previous_filter)
 			return
 		_binding_filter = str(filter.get_item_metadata(i))
-		_rebuild_right())
-	box.add_child(Kit.field_row("查看", filter, 48))
-	var old_scroll := _rows_scroll.scroll_vertical if is_instance_valid(_rows_scroll) else 0
+		if _selected_fn >= 0 and _binding_filter != "__all" and _selected_fn not in lanes[_binding_filter]:
+			_selected_fn = -1
+		host.reload_content_form())
+	if not fns.is_empty():
+		var tools := HFlowContainer.new()
+		tools.add_child(filter)
+		tools.add_child(Kit.button("追加全部绑定到其他实例…", _copy_bindings, "ghost"))
+		box.add_child(tools)
+	else:
+		filter.free()
+	box.add_child(Kit.hint_label("默认按时机分组，也可以命名分组。点击节点在右侧编辑。", 220))
+	var old_scroll := Vector2i.ZERO
+	if spr == _graph_instance and is_instance_valid(_graph_scroll):
+		old_scroll = Vector2i(_graph_scroll.scroll_horizontal, _graph_scroll.scroll_vertical)
+	_graph_instance = spr
 	var scroll := ScrollContainer.new()
-	_rows_scroll = scroll
+	_graph_scroll = scroll
+	scroll.name = "BindingGraph"
 	scroll.follow_focus = true
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size.y = minf(fns.size() * 48.0, 184.0)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
-	var rows := Kit.vbox(3)
+	var rows := Kit.vbox(12)
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(rows)
 	var selected: Button
-	for i in fns.size():
-		var row: Dictionary = fns[i]
-		if _binding_filter != "__all" and row.get("trigger", "") != _binding_filter:
+	if _binding_filter == "__all" and not fields.is_empty():
+		var parameters := _node_card("实例参数\n%d 个字段" % fields.size(), _pick_instance_values, _selected_fn < 0)
+		parameters.name = "InstanceParametersNode"
+		var config := _lane("实例配置")
+		config.add_child(parameters)
+		rows.add_child(config)
+	for key in lanes:
+		if _binding_filter != "__all" and key != _binding_filter:
 			continue
-		var entry := _build_fn_row(i, row)
-		rows.add_child(entry)
-		if i == _selected_fn:
-			selected = entry
-	scroll.set_deferred("scroll_vertical", old_scroll)
+		var lane := _lane(names[key])
+		lane.set_meta("lane", key)
+		for i in lanes[key]:
+			var entry := _build_fn_row(i, fns[i])
+			if i != lanes[key][0]:
+				lane.add_child(_link())
+			lane.add_child(entry)
+			if i == _selected_fn:
+				selected = entry
+		rows.add_child(lane)
+	scroll.set_deferred("scroll_horizontal", old_scroll.x)
+	scroll.set_deferred("scroll_vertical", old_scroll.y)
 	if selected != null:
 		_reveal_selected.call_deferred(scroll, selected)
-	if _selected_fn in range(fns.size()):
-		_add_selected_actions(box, fns[_selected_fn], _fn_token(fns, _selected_fn), fns.size())
+	return box
+
+func _lane(title: String) -> HBoxContainer:
+	var lane := Kit.hbox(0)
+	var label := Kit.clipped_label(title, Th.ACCENT_HI, Th.FS_SMALL)
+	label.custom_minimum_size.x = 106
+	lane.add_child(label)
+	lane.add_child(_link())
+	return lane
+
+func _link() -> Control:
+	var link := Control.new()
+	link.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	link.custom_minimum_size.x = 20
+	link.draw.connect(func():
+		var y := link.size.y * 0.5
+		link.draw_line(Vector2(0, y), Vector2(link.size.x, y), Th.BORDER_HI, 2.0))
+	link.resized.connect(link.queue_redraw)
+	return link
+
+func _lane_key(row: Dictionary) -> String:
+	var group := str(row.get("editorGroup", "")).strip_edges()
+	return "group:" + group if group != "" else "trigger:" + str(row.get("trigger", ""))
+
+func build_actions() -> Control:
+	var fns := _current_fns()
+	var box := Kit.vbox(6)
+	_add_selected_actions(box, fns[_selected_fn], _fn_token(fns, _selected_fn), fns.size())
 	return box
 
 func _reveal_selected(scroll: ScrollContainer, row: Button) -> void:
 	await app.get_tree().process_frame
-	if is_instance_valid(scroll) and is_instance_valid(row) and scroll == _rows_scroll and row.is_visible_in_tree():
+	if is_instance_valid(scroll) and is_instance_valid(row) and scroll == _graph_scroll and row.is_visible_in_tree():
 		scroll.ensure_control_visible(row)
 
+func _timing_name(row: Dictionary) -> String:
+	var code := str(row.get("trigger", ""))
+	return "默认时机" if code.is_empty() else str(FunctionDecls.trigger_options(manifest, _resolve_fn(row).id).get(code, code))
+
 func _build_fn_row(i: int, row: Dictionary) -> Button:
+	var token := _fn_token(_current_fns(), i)
+	var entry := _node_card("", func(): _pick_fn(_fn_index_of(_current_fns(), token)), i == _selected_fn)
+	entry.name = "BindingRow%d" % (i + 1)
+	_set_card_caption(entry, i, row)
+	return entry
+
+func _node_card(label: String, choose: Callable, selected: bool) -> Button:
+	var entry := Kit.button(label, choose, "toggle")
+	entry.set_pressed_no_signal(selected)
+	entry.clip_text = true
+	entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	entry.custom_minimum_size = Vector2(182, 78)
+	return entry
+
+func _pick_instance_values() -> void:
+	if commit():
+		_selected_fn = -1
+		_rebuild_right()
+
+func refresh_selected_card() -> void:
+	var fns := _current_fns()
+	if not is_instance_valid(_graph_scroll) or _selected_fn not in range(fns.size()):
+		return
+	var card := _graph_scroll.find_child("BindingRow%d" % (_selected_fn + 1), true, false) as Button
+	if card != null:
+		_set_card_caption(card, _selected_fn, fns[_selected_fn])
+
+func _set_card_caption(entry: Button, i: int, row: Dictionary) -> void:
 	var id: String = _resolve_fn(row).id
-	var trigger: String = row.get("trigger", "")
 	var label := FunctionDecls.function_name(manifest, id) if id != "" else str(row.get("fn", "未声明"))
 	var title := str(row.get("name", ""))
 	var content: String = row.get("content", "")
@@ -132,22 +230,20 @@ func _build_fn_row(i: int, row: Dictionary) -> Button:
 	if title == "":
 		title = content
 	var name_ := title if title != "" else "未绑定内容"
-	var controls := "默认时机" if trigger == "" else str(FunctionDecls.trigger_options(manifest, id).get(trigger, trigger))
+	var badges := PackedStringArray()
+	if str(row.get("editorGroup", "")).strip_edges() != "":
+		badges.append(_timing_name(row))
 	if row.get("parallel", false):
-		controls += " · 并行"
+		badges.append("并行")
 	if not row.get("enabled", true):
-		controls += " · 停用"
+		badges.append("停用")
 	if _mount_state(_current_fns(), str(row.get("fn", ""))) == i:
-		controls += " · 类型自带"
-	var text := "%s #%d  %s · %s\n%s" % ["▾" if i == _selected_fn else "▸", i + 1, label, controls, name_]
-	var token := _fn_token(_current_fns(), i)
-	var entry := Kit.button(text, func(): _pick_fn(_fn_index_of(_current_fns(), token)), "plain")
-	entry.name = "BindingRow%d" % (i + 1)
-	entry.clip_text = true
-	entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	entry.custom_minimum_size.y = 44
+		badges.append("类型自带")
+	var text := "#%d  %s\n%s" % [i + 1, label, name_]
+	if not badges.is_empty():
+		text += "\n" + " · ".join(badges)
+	entry.text = text
 	entry.tooltip_text = text
-	return entry
 
 func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary, total: int) -> void:
 	var i: int = tok.index
@@ -170,6 +266,17 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 	trg.select(chosen)
 	trg.item_selected.connect(func(n: int): _set_trigger(tok, str(trg.get_item_metadata(n))))
 	box.add_child(Kit.field_row("#%d 时机" % (i + 1), trg, 70))
+	var group := LineEdit.new()
+	group.name = "BindingGroup"
+	group.text = str(row.get("editorGroup", ""))
+	group.placeholder_text = "输入组名，回车应用"
+	group.tooltip_text = "回车应用。填相同组名的节点会显示在同一轨，触发和执行顺序不变。"
+	group.text_submitted.connect(func(text: String):
+		var value: Variant = text.strip_edges()
+		if value == "":
+			value = null
+		_patch_setting(tok, "editorGroup", value))
+	box.add_child(Kit.field_row("分组名", group, 70))
 	var settings := Kit.hbox(6)
 	box.add_child(settings)
 	var parallel := CheckBox.new()
@@ -386,12 +493,14 @@ func _patch_setting(tok: Dictionary, key: String, value: Variant) -> void:
 		return
 	var fns := _current_fns().duplicate(true)
 	var i := _fn_index_of(fns, tok)
-	if i < 0:
+	if i < 0 or fns[i].get(key) == value:
 		return
 	if value == null:
 		fns[i].erase(key)
 	else:
 		fns[i][key] = value
+	if key in ["trigger", "editorGroup"] and _binding_filter != "__all":
+		_binding_filter = _lane_key(fns[i])
 	_write_fns(_current_spr(), fns)
 	_rebuild_right()
 
@@ -489,6 +598,8 @@ func _add_fn(fn_id: String, after := -1, trigger := "") -> void:
 		next["bindingId"] = FunctionDecls.new_binding_id(fns)
 	if trigger != "":
 		next["trigger"] = trigger
+	if after >= 0 and fns[after].has("editorGroup"):
+		next["editorGroup"] = fns[after].editorGroup
 	_selected_fn = fns.size() if after < 0 else after + 1
 	fns.insert(_selected_fn, next)
 	FunctionDecls.renumber_bindings(fns)

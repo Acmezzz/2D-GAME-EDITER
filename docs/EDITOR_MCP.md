@@ -32,7 +32,7 @@ codex mcp add bird-editor --url http://127.0.0.1:47821/mcp
 | apply_changes | draft、revision、operations。整批作为一次撤销；返回新版本、ID、别名与格式警告。 |
 | generate_map | 无 generator 列出可用生成器；仅给 generator 查参数与预设。给 name、draft、revision 执行；可提供 preset 和 parameters。给 sourceMap 则继承该地图的生成来源和参数，结果写为新的可编辑地图。 |
 | capture_editor | target 为 window / popup / canvas / control / tree / draft_map。window 默认。tree 返回当前可见路径和坐标；可以把控件路径放到 control，或把弹窗路径放到 window 并指定 target:popup。rect 可按像素再裁剪；delayMs 可在定位后稍候。 |
-| render_preview | capability 为 mapFrame / screenLayout / timelineFrame / worldFrame / playtestFrame，取决于游戏声明。可指定 draft、profile、width、height、locale、camera。timelineFrame 按 times 取样，支持秒和声明的帧/拍单位。 |
+| render_preview | capability 为 mapFrame / screenLayout / timelineFrame / worldFrame / playtestFrame，取决于游戏声明。可指定 draft、profile、width、height、locale、camera。mapFrame 用 times 指定秒数；timelineFrame 还支持声明的帧/拍单位。 |
 | preview_asset | asset 查看声明、贴图、图形或动画。cell 选图集格；frames 传动画下标数组。audio 用执行码或声明 ID，返回时长与可播放附件。PCM WAV 支持波形与按秒传 start / duration 裁切；OGG、MP3 返回原始音频附件。 |
 | validate | 无参检查工程清单、地图和主要引用；有 draft 时加入候选、修改内容以及发布冲突检查。map 或 function/content 可指定检查对象。游戏逻辑仍通过试玩验证。 |
 | playtest | action 为 start / status / capture / stop。start 的 entry 为 project / map / content / screen；target 见下文。 |
@@ -50,10 +50,10 @@ operations 的每个对象包含 op。写入数据时，字段、步骤、触发
 | --- | --- |
 | map.create | name、width、height；可选 projection（orthogonal / isometric / hexagonal）、topology（triangles）。 |
 | map.patch / map.rename / map.delete | map；patch 的 data 可改 meta 中的参数（例如格图、流程数据、尺寸）和 spawn；rename 额外给 name。 |
-| layer.put / layer.delete / layer.move | map。put 省略 layer 新建，data 使用图层声明结构；修改、删除、移动指定 layer，move 给目标 index。删除前需移走图层上的瓦片和对象。 |
+| layer.put / layer.delete / layer.move | map。put 省略 layer 新建，data 使用图层声明结构；可用 `data.visualStyle = {id, params}` 设置样式、传 null 移除。move 给目标 index。删除前需移走图层上的瓦片和对象。 |
 | tiles.set / collision.set | map。tiles 额外传 layer；cells 是记录数组，每项包含整数 x、y。瓦片记录含 asset、atlas:[x,y] 和可选 alt；碰撞用地图格式中的 type 等字段。remove:true 擦除该格。 |
 | instance.put / instance.delete | map；新建用 data.asset，修改或删除有实例码的摆放物用 instance；没有实例码的场景摆放物用 objectIndex。若同时提供两者，必须指向同一行。下标会随批内操作和草稿版本变化。可编辑 data.layer、x/y、props、transform，也可用 world:[x,y] 按世界像素定位。 |
-| binding.put / binding.delete | map、instance；新建给 function，已有绑定用 binding（存储字段 bindingId）。data 可改 content、trigger、order、parallel、enabled、name；index（从 0 开始）可重排绑定列表，data.order（从 1 开始）也可指定同一位置；同时提供时须一致。创建、移动或删除后按列表顺序更新执行顺序。trigger 使用该功能已声明的时机执行码，空字符串为默认时机；传声明 ID、未知码或此功能未开放的码会被拒绝。 |
+| binding.put / binding.delete | map、instance；新建给 function，已有绑定用 binding（存储字段 bindingId）。data 可改 content、trigger、order、parallel、enabled、name、editorGroup（仅画布分组，传 null 移除）；index（从 0 开始）可重排绑定列表，data.order（从 1 开始）也可指定同一位置；同时提供时须一致。创建、移动或删除后按列表顺序更新执行顺序。trigger 使用该功能已声明的时机执行码，空字符串为默认时机；传声明 ID、未知码或此功能未开放的码会被拒绝。 |
 | content.put / content.delete | function、content（新建省略）。新建同时给 map 和 instance 可发放实例内容 ID；省略 map 时建立项目内容。data 可改 name、fields、steps 等。 |
 | view.put / view.delete | view，可在 put 中省略以分配新 ID；data 可写布局、元素、热区、导航与本地化等屏幕数据。 |
 | group.put / group.delete | group，可在 put 中省略以分配新 ID；data 可写 name、maps、drawingMap、drawOrder、events。绘制文档可用同批 map.create 创建，图组的整组顺序以 drawOrder 表示，底图为 0。省略 maps 使图组应用于适用的普通地图。 |

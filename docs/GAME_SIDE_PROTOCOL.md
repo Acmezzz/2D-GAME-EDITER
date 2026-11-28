@@ -254,6 +254,7 @@
 | `stagedContent` | 当前地图暂存内容行 `[{function, content, data}]`。按 (功能 ID, 内容 ID) 命中时优先使用 `data`，其余内容仍从项目读取 |
 | `camera` | `{center:[x,y],zoom}`：中心在地图根空间像素坐标中；缩放为每个世界像素对应多少输出像素。直接映射时 `output = (world - center) * zoom + viewport / 2`；自定义投影和镜头可将它解释为取景提示 |
 | `viewportId` | 选中的清单画幅 ID；空串表示当前编辑器画布大小 |
+| `time` | `{unit:"seconds",value:秒数,seconds:秒数}`，有限且非负；旧请求缺省按 0 秒处理。以该时间驱动水波、风、循环贴图等；选点映射也对应这个取样。 |
 
 渲染地图时从快照加载当前地图和清单；跨图、其他已保存内容和素材可以继续走游戏自己的读取路径。
 作者可以在 `mapFrame` 窗口调整 `camera.center` 和 `camera.zoom`。跨图默认使用目标图范围，本图默认使用编辑画布相机。`picks.json` 必须对应本次取景后的实际画面；自由镜头仍可按自身投影解释这些参数。
@@ -413,6 +414,18 @@ UTF-8 `map.json`（最多 4 MiB），再按通用协议写 `result.json`；此�
 ```
 
 **层 = 纯 z 槽，只管画画**：遮挡关系是层的唯一语义；资产只管摆放，层管放在哪一层。
+<a id="layer-visual-styles"></a>
+
+清单可声明 `visualStyles`（以样式 ID 为键的对象），例如：
+
+```json
+{"visualStyles":{"water":{"name":"水面","fields":[{"id":"speed","name":"波速","kind":"input","type":"float","min":0,"max":4,"step":0.1,"default":1}]}}}
+```
+
+地图及图组绘制文档的 `meta.layers[]` 可存 `"visualStyle":{"id":"water","params":{"speed":1.8}}`。
+`params` 以字段 ID 为键，只覆盖该层需要调整的参数。字段支持 `bool`、`int`、`float`、`range`、`color`（`#rrggbb`）、`vector2`（可声明 `dims:3`）及有静态 `options` 的单选。缺省项由游戏采用声明默认值；有必要时明确提供 `default`，确保预览控件与正式渲染一致。未设置样式的层沿用游戏的默认渲染。
+样式只描述视觉。游戏按 ID 应用材质或其他效果，在实景中使用相同的渲染规则和请求的采样时间。若只想影响同一地图的一部分，把对应瓦片或场景摆放物放在独立图层；游戏仍可自行按资产 ID 或实例参数选择更细的材质。
+
 **执行层面与层无关**——不同层的实体照常交互、不需要任何特殊代码；游戏侧逻辑管线不读图层，
 层只进渲染管线。
 
@@ -719,6 +732,7 @@ choice 的 `source` 取值：`content:<kind>`（列该目录内容条目）、`e
 | `name` | 显示名，缺省用 `fn` |
 | `order` | 顺序，编辑器在增删时重排为 1..n |
 | `parallel` | 布尔，编辑器只存取，**不解释语义** |
+| `editorGroup` | 可选字符串，作者命名的画布分组。缺省按 `trigger` 分轨。游戏忽略此字段；它不影响触发、顺序或并行。 |
 | `trigger` | 可选，时机**执行码**；缺省省略 = 走功能的默认时机。必须是功能声明 `triggers` 白名单里的时机（校验只查形态，白名单由下拉保证） |
 | `enabled` | 可选布尔；缺省省略 = 启用。`false` 是唯一的写盘形态 |
 

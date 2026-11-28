@@ -120,7 +120,7 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 				return
 			# Snapshot validity still compares the original map context and canvas camera.
 			built.subject = built.subject.merged({"camera": camera}, true)
-			built.summary = " · 中心 (%s, %s) · 缩放 ×%s" % [camera.center[0], camera.center[1], camera.zoom]
+			built.summary = str(built.get("summary", "")) + " · 中心 (%s, %s) · 缩放 ×%s" % [camera.center[0], camera.center[1], camera.zoom]
 		var viewport := Vector2i((sizes.get(preset, built.default_size) as Vector2).round())
 		var current: Callable = built.get("current", Callable())
 		render.disabled = true

@@ -955,6 +955,7 @@ func _ensure_failed() -> void:
 ## 名字进左列标签，改名后必须重建行；只改字段值时行内容没变，走 _refresh_value_only。
 func _refresh_status_only() -> void:
 	_rebuild_rows()
+	host._fnbind.refresh_selected_card()
 	if _preview != null:
 		_preview.refresh()
 

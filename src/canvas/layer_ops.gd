@@ -342,6 +342,8 @@ func layer_set_param(i: int, key: String, v) -> void:
 			var offset: Vector2 = v
 			if not offset.is_zero_approx():
 				value = [offset.x, offset.y]
+		"visualStyle":
+			value = v
 		_:
 			return
 	await _set_layer_field(i, key, value)

@@ -68,6 +68,7 @@ var _instance_scroll: ScrollContainer
 var _rows_box: VBoxContainer = null
 # 中列（只读预览控件，实现见 content_preview.gd）
 var _preview: Control = null
+var _binding_workspace: VBoxContainer
 # 右列
 var _r_name: Label = null
 var _r_id: Label = null
@@ -245,24 +246,46 @@ func _build_left() -> Control:
 # ──────────── 中列：只读画布预览（实现在 src/ui/content_preview.gd） ────────────
 
 func _build_middle() -> Control:
-	var box := Control.new()
+	var box := Kit.vbox(0)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.custom_minimum_size = Vector2(240, 0)
 
-	var bg := PanelContainer.new()
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.add_theme_stylebox_override("panel", Th.flat(Th.BG_VOID, 0))
-	box.add_child(bg)
+	var header := Kit.frame(SIDE_BOTTOM)
+	var tabs := Kit.hbox(6)
+	header.add_child(tabs)
+	box.add_child(header)
+	var dock := Control.new()
+	dock.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(dock)
 
 	_preview = Preview.new(self)
 	_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.add_child(_preview)
-
+	var map_pane := Control.new()
+	map_pane.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	map_pane.add_child(_preview)
 	var hint := Kit.text_label("只读预览 · 滚轮缩放 · 中键拖动 · 点击实例选中", Th.TEXT_MUTE, Th.FS_META)
 	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint.position = Vector2(12, 10)
-	box.add_child(hint)
+	map_pane.add_child(hint)
+	dock.add_child(map_pane)
+
+	var graph_pane := Kit.frame(SIDE_LEFT)
+	graph_pane.add_theme_stylebox_override("panel", Th.box(Th.BG_VOID, Th.BG_VOID, 0, 12, 10))
+	graph_pane.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_binding_workspace = Kit.vbox(0)
+	graph_pane.add_child(_binding_workspace)
+	dock.add_child(graph_pane)
+	var group := ButtonGroup.new()
+	for label in ["编排画布", "地图定位"]:
+		var show_graph: bool = label == "编排画布"
+		var tab := Kit.button(label, func():
+			graph_pane.visible = show_graph
+			map_pane.visible = not show_graph, "toggle")
+		tab.button_group = group
+		tab.set_pressed_no_signal(show_graph)
+		tabs.add_child(tab)
+	map_pane.hide()
 	return box
 
 # ──────────── 右列：实例与功能 ────────────
@@ -644,6 +667,7 @@ func _clear_all_for_empty() -> void:
 			c.queue_free()
 		_r_body.add_child(Kit.empty_state("◇", "先打开一张地图",
 			"顶栏地图下拉可切换地图"))
+	_refresh_binding_graph()
 	if _preview != null:
 		_preview.refresh()
 
@@ -695,11 +719,12 @@ func _rebuild_right() -> void:
 	_form_sig = ""
 	_form_id_edit = null
 	var spr := spr0
+	_refresh_binding_graph()
 	if spr == null:
 		_r_name.text = ""
 		_r_id.text = ""
 		_r_badge.visible = false
-		_r_body.add_child(Kit.empty_state("◇", "选一个实例", "左侧列表或中间预览点击实例"))
+		_r_body.add_child(Kit.empty_state("◇", "选一个实例", "可从左侧列表或「地图定位」选择"))
 		return
 	var sid := spr.asset
 	var code := spr.code
@@ -707,8 +732,8 @@ func _rebuild_right() -> void:
 	_r_id.text = "%s.%s" % [str(app.cur_map_name), code]
 	_r_badge.visible = false
 
-	_r_body.add_child(_build_fn_block())
 	if _selected_fn >= 0 and _selected_fn < _current_fns().size():
+		_r_body.add_child(_fnbind.build_actions())
 		_r_body.add_child(Kit.divider())
 		_form_block = _build_form_block()
 		_r_body.add_child(_form_block)
@@ -721,6 +746,12 @@ func _rebuild_right() -> void:
 		_r_body.add_child(refs)
 		_r_body.add_child(Kit.divider())
 	_form_sig = sig0
+
+func _refresh_binding_graph() -> void:
+	for child in _binding_workspace.get_children():
+		_binding_workspace.remove_child(child)
+		child.queue_free()
+	_binding_workspace.add_child(_fnbind.build_graph())
 
 func _build_instance_values(spr: EntityNode) -> Control:
 	var box := Kit.vbox(6)
@@ -997,8 +1028,6 @@ func open_content_timeline(fn_id: String, cid: String, context: String, time: Va
 
 ## —— 拆到 src/ui/fn_bind.gd / content_form.gd / steps_panel.gd（调用点保持不变） ——
 
-func _build_fn_block() -> Control:
-	return _fnbind._build_fn_block()
 func _build_form_block() -> Control:
 	return _form._build_form_block()
 func _resolve_fn(f: Dictionary) -> Dictionary:

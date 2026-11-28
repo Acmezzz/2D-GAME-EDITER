@@ -213,6 +213,8 @@ func _layer(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 				index = layers.size() - 1
 			if index >= 0:
 				layers[index].merge(data, true)
+				if data.has("visualStyle") and data.visualStyle == null:
+					layers[index].erase("visualStyle")
 				layers[index]["id"] = id
 				return {"id": id}
 		"layer.move":
@@ -368,9 +370,11 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 		at = bindings.size()
 		bindings.append({"bindingId": id, "fn": code})
 	for key in data:
-		if key not in ["content", "trigger", "order", "parallel", "enabled", "name"]:
+		if key not in ["content", "trigger", "order", "parallel", "enabled", "name", "editorGroup"]:
 			return {"error": "绑定字段不可编辑：" + str(key)}
-		if key != "order":
+		if key == "editorGroup" and data[key] == null:
+			bindings[at].erase(key)
+		elif key != "order":
 			bindings[at][key] = data[key]
 	if position != at:
 		bindings.insert(position, bindings.pop_at(at))

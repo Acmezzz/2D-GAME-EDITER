@@ -15,6 +15,7 @@ const Layout := preload("res://src/project/screen_layout.gd")
 const Picks := preload("res://src/project/frame_picks.gd")
 const RefFields := preload("res://src/content/ref_fields.gd")
 const CAPABILITY := "mapFrame"
+const Clock := preload("res://src/content/timeline_clock.gd")
 
 class ReferenceSelection extends RefCounted:
 	var mode: String
@@ -163,6 +164,20 @@ static func open_spawn(app) -> void:
 	_open(app, "collision", choose, {"title": "实景设置出生点", "confirm_label": "应用出生点",
 		"initial": "渲染后，点击有根空间映射的地点，再确认出生点。"})
 
+static func open_style(app, layer: String, style: Variant, parent: Window) -> void:
+	_open(app, "", Callable(), {"title": "图层视觉样式预览", "parent": parent,
+		"hint": "使用当前地图、图组和未应用的样式参数渲染。预览不会保存或改变地图。"},
+		func(map: Dictionary, _current: Callable) -> String:
+			for entry in map.meta.layers:
+				if entry.id != layer:
+					continue
+				if style == null:
+					entry.erase("visualStyle")
+				else:
+					entry.visualStyle = style
+				return ""
+			return "图层已不存在。")
+
 static func _saved_snapshot(preset: String, app, manifest: Dictionary, key: String,
 		prepare: Callable) -> Dictionary:
 	var resolve := func() -> Dictionary:
@@ -187,10 +202,11 @@ static func _saved_snapshot(preset: String, app, manifest: Dictionary, key: Stri
 	var size: Vector2 = Layout.sizes(manifest).get(preset, default_size)
 	var bounds := ViewData.scene_bounds(map, manifest)
 	var center := bounds.get_center()
-	var zoom := minf(size.x / bounds.size.x, size.y / bounds.size.y) * 0.9
+	var zoom := minf(size.x / maxf(bounds.size.x, 1.0), size.y / maxf(bounds.size.y, 1.0)) * 0.9
 	return {"subject": {"map": map, "eventDrawings": RefIndex.event_drawings(manifest, key),
 		"manifest": EditorManifest.public_data(manifest), "viewportId": preset,
-		"camera": {"center": [center.x, center.y], "zoom": zoom}, "stagedContent": []},
+		"camera": {"center": [center.x, center.y], "zoom": zoom}, "stagedContent": [],
+		"time": Clock.new().sample(0.0)},
 		"default_size": default_size, "current": current}
 
 static func reference_available(app, map_key: String) -> bool:
@@ -314,7 +330,11 @@ static func _open(app, mode: String, choose: Callable, extra := {}, prepare := C
 	var same_doc: Callable = app._map_file_ctrl.document_guard(false)
 	var valid := func() -> bool:
 		return app.map_loaded and is_instance_valid(canvas) and is_same(app.canvas, canvas) and same_doc.call()
-	var capture := func(preset: String) -> Dictionary:
+	var clock := Clock.new()
+	var capture := func(preset: String, at: String) -> Dictionary:
+		var seconds := at.to_float()
+		if not at.is_valid_float() or not is_finite(seconds) or seconds < 0.0:
+			return {"error": "取样时间须为非负的有限秒数。"}
 		var subject := map_context(app)
 		if subject.is_empty():
 			return {"error": "地图正在重建，请稍后重试。"}
@@ -326,12 +346,14 @@ static func _open(app, mode: String, choose: Callable, extra := {}, prepare := C
 			var issue: String = prepare.call(subject.map, current)
 			if not issue.is_empty():
 				return {"error": issue}
-		return {"subject": subject, "default_size": canvas.get_viewport_rect().size,
-			"current": current}
+		return {"subject": subject.merged({"time": clock.sample(seconds)}),
+			"default_size": canvas.get_viewport_rect().size, "current": current,
+			"summary": " · %s 秒" % seconds}
 	FrameDialog.open(app, CAPABILITY, {"title": "关卡游戏画面预览", "button": "渲染关卡",
 		"hint": "用游戏渲染当前关卡和画布取景。未保存的地图与暂存内容会随请求传入。",
 		"prefix": "MapGamePreview", "default_label": "当前画布大小", "pick_mode": mode, "pick": choose,
-		"camera": true, "initial": "中心与缩放留空时使用当前画布相机。"}.merged(extra), capture, valid)
+		"camera": true, "sample": {"unit": "秒", "value": 0.0},
+		"initial": "中心与缩放留空时使用当前画布相机。修改秒数后可在同一取景中重新渲染。"}.merged(extra), capture, valid)
 
 static func map_context(app) -> Dictionary:
 	var canvas: EditorCanvas = app.canvas

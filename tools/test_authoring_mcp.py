@@ -33,6 +33,8 @@ def fixture(base, godot):
         "functions": {"scene": {"name": "Scene", "code": "SCNE", "timebase": "seconds", "steps": True, "fields": []}},
         "steps": {"cue": {"name": "演出标记", "code": "CUE0", "fields": []}},
         "audio": [{"id": "theme", "name": "Theme", "code": "AUD0", "path": "theme.wav"}],
+        "visualStyles": {"water": {"fields": [
+            {"id": "speed", "kind": "input", "type": "float", "min": 0, "max": 4, "default": 1}]}},
         "preview": {"version": 1, "executable": godot, "capabilities": [
             "generateMap", "mapFrame", "worldFrame", "screenLayout", "timelineFrame", "playtestFrame"],
             "args": ["--headless", "--path", str(base), "--"]},
@@ -170,7 +172,8 @@ def run(editor, godot, logs):
                 board = gen["map"]
                 cut, _ = call("apply_changes", draft=draft, revision=1, operations=[
                     {"op": "map.create", "name": "图组", "width": 12, "height": 10, "projection": "isometric", "as": "draw"},
-                    {"op": "layer.put", "map": board, "as": "layer", "data": {"name": "装饰"}},
+                    {"op": "layer.put", "map": board, "as": "layer", "data": {
+                        "name": "装饰", "visualStyle": {"id": "water", "params": {"speed": 2}}}},
                     {"op": "tiles.set", "map": board, "layer": "$layer",
                      "cells": [{"x": 3, "y": 3, "asset": "floor", "atlas": [0, 0]}]},
                     {"op": "collision.set", "map": board, "cells": [{"x": 5, "y": 4, "type": "solid"}]},
@@ -179,7 +182,7 @@ def run(editor, godot, logs):
                     {"op": "content.put", "function": "scene", "as": "content", "data": {
                         "name": "两帧演出", "steps": [{"step": "CUE0", "at": 0.25, "duration": 0.5, "fields": {}}]}},
                     {"op": "binding.put", "map": board, "instance": "$terminal", "function": "scene",
-                     "as": "binding", "data": {"content": "$content"}},
+                     "as": "binding", "data": {"content": "$content", "editorGroup": "入场"}},
                     {"op": "group.put", "data": {"name": "共享前景", "drawingMap": "$draw", "maps": [board], "drawOrder": 3}},
                     {"op": "view.put", "view": "main", "data": {"name": "主屏幕", "layout": {"elements": [
                         {"id": "title", "kind": "text", "anchors": [0.1, 0.2, 0.9, 0.4], "text": "画面"}]}}},
@@ -215,7 +218,10 @@ def run(editor, godot, logs):
                     width=180, height=120, times=[0.25, 0.75])
                 assert samples["frames"][0]["picks"]
                 assert png(media[0], "timeline-0", (180, 120)) != png(media[1], "timeline-1", (180, 120))
-                for capability in ["mapFrame", "worldFrame", "playtestFrame"]:
+                _, media = call("render_preview", capability="mapFrame", draft=draft, map=board,
+                                width=180, height=120, times=[0.25, 0.75], unit="seconds")
+                assert png(media[0], "map-0", (180, 120)) != png(media[1], "map-1", (180, 120))
+                for capability in ["worldFrame", "playtestFrame"]:
                     _, media = call("render_preview", capability=capability, draft=draft, map=board,
                                     width=180, height=120)
                     png(media[0], capability, (180, 120))
@@ -234,6 +240,10 @@ def run(editor, godot, logs):
                 repeated, _ = call("publish", draft=draft, revision=rev)
                 assert repeated["publishedRevision"] == rev and repeated["files"] == done["files"]
                 assert (game / "maps/生成地图.json").is_file()
+                written = json.loads((game / "maps/生成地图.json").read_text(encoding="utf-8"))
+                assert next(layer for layer in written["meta"]["layers"] if layer["id"] == ids["$layer"])["visualStyle"] == {
+                    "id": "water", "params": {"speed": 2}}
+                assert written["objects"][0]["functions"][0]["editorGroup"] == "入场"
                 assert hashlib.sha256(script.read_bytes()).hexdigest() == script_digest
                 assert call("query_content", kind="assets", map=board)[0]["total"] >= 2
                 assert call("query_content", kind="functions", map=board)[0]["total"] == 1

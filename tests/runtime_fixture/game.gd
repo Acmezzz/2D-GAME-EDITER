@@ -482,6 +482,20 @@ func _compose_map_frame(surface: SubViewport, subject: Dictionary, size: Vector2
 	_draw_map_doors(world, subject.get("map", {}), subject.get("manifest", {}))
 	if _has_preview_overlay(subject.get("stagedContent", [])):
 		_frame_rect(surface, Rect2(0, 0, 12, 12), Color("#46c4ae"))
+	for layer in subject.get("map", {}).get("meta", {}).get("layers", []):
+		var style: Dictionary = layer.get("visualStyle", {})
+		if style.get("id") != "water":
+			continue
+		var shader := Shader.new()
+		shader.code = "shader_type canvas_item; uniform float phase; void fragment() { COLOR = vec4(phase, 0.4, 0.8, 1.0); }"
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		material.set_shader_parameter("phase", fposmod(float(subject.get("time", {}).get("seconds", 0)) *
+			float(style.get("params", {}).get("speed", 1)), 1.0))
+		var swatch := ColorRect.new()
+		swatch.size = Vector2(16, 16)
+		swatch.material = material
+		surface.add_child(swatch)
 
 func _frame_world(surface: SubViewport, subject: Dictionary, size: Vector2i) -> Node2D:
 	var camera: Dictionary = subject.get("camera", {})

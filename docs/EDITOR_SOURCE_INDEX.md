@@ -122,6 +122,7 @@
 | [screen_reference_validation.gd](../src/project/screen_reference_validation.gd) | 检查屏幕模块字段和出口引用。 |
 | [spatial_reference_check.gd](../src/project/spatial_reference_check.gd) | 检查地图上的实例、图层、端口、格和格边引用。 |
 | [startup_targets.gd](../src/project/startup_targets.gd) | 检查和解析游戏启动入口允许的目标。 |
+| [visual_styles.gd](../src/project/visual_styles.gd) | 读取游戏声明的图层视觉样式，校验地图中的样式和参数。 |
 | [world_layout.gd](../src/project/world_layout.gd) | 读取和整理项目中的地图位置与生成分块配置。 |
 
 ### 界面和工具 · `src/ui/`
@@ -139,11 +140,12 @@
 | [editor_layout.gd](../src/ui/editor_layout.gd) | 搭建关卡编辑界面，连接地图画布、工具栏和状态栏。 |
 | [event_layers_dialog.gd](../src/ui/event_layers_dialog.gd) | 配置图组范围和共享事件，保存并打开共享绘制地图。 |
 | [field_widgets.gd](../src/ui/field_widgets.gd) | 根据游戏声明构建数字、选项、数组、引用等字段控件。 |
-| [fn_bind.gd](../src/ui/fn_bind.gd) | 显示和编辑实例上的功能绑定，包括顺序、时机和启用状态。 |
+| [fn_bind.gd](../src/ui/fn_bind.gd) | 按时机或命名分组显示实例编排节点，并负责新增、重排和编辑绑定。 |
 | [game_frame_dialog.gd](../src/ui/game_frame_dialog.gd) | 提供游戏实景渲染、取景和确认选点的共用弹窗。 |
 | [grid_basis_fields.gd](../src/ui/grid_basis_fields.gd) | 提供自定义格基向量的输入控件。 |
 | [keyframe_curve_field.gd](../src/ui/keyframe_curve_field.gd) | 提供加点、拖点和修改插值的曲线控件。 |
 | [layer_panel.gd](../src/ui/layer_panel.gd) | 提供活动图层切换、显隐、锁定和图层管理。 |
+| [layer_style_dialog.gd](../src/ui/layer_style_dialog.gd) | 编辑每层的视觉样式及参数，可先用游戏渲染草稿。 |
 | [map_file.gd](../src/ui/map_file.gd) | 管理地图会话、新建、打开、保存、复制、恢复和共享绘制层切换。 |
 | [map_flow_dialog.gd](../src/ui/map_flow_dialog.gd) | 编辑当前地图的流程出口和规则槽。 |
 | [map_game_preview.gd](../src/ui/map_game_preview.gd) | 将地图工作副本交给游戏预览，接收资产摆放和引用选点。 |

@@ -66,7 +66,7 @@ static func catalog() -> Array[Dictionary]:
 			"rect": "array", "draft": "string", "map": "string", "panel": "string", "view": "string",
 			"function": "string", "content": "string", "instance": "string", "camera": "object",
 			"time": "number", "width": "integer", "height": "integer", "delayMs": "integer"}, []),
-		_tool("render_preview", "Ask the game's declared renderer for PNG frames and picking regions. Supports mapFrame, screenLayout, timelineFrame, worldFrame and playtestFrame when declared. times are sample positions in seconds, frames or beats; omit unit to use the timeline's unit.", {
+		_tool("render_preview", "Ask the game's declared renderer for PNG frames and picking regions. Supports mapFrame, screenLayout, timelineFrame, worldFrame and playtestFrame when declared. Sample mapFrame in seconds with times; timelineFrame also accepts its native frames or beats.", {
 			"capability": _enum(["mapFrame", "screenLayout", "timelineFrame", "worldFrame", "playtestFrame"]),
 			"draft": "string", "map": "string", "view": "string", "function": "string", "content": "string",
 			"instance": "string", "binding": "string", "profile": "string", "locale": "string",
