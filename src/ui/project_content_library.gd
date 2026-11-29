@@ -207,6 +207,7 @@ func _open_flow() -> void:
 	var shell: Dictionary = app._popup_body("项目流程关系",
 		"查看地图、实例、内容和屏幕的出口。实例出口可跳到地图中的字段修改；游戏决定何时跳转。", true)
 	var pop: PopupPanel = shell.pop
+	FrameDialog.keep_on_focus_loss(pop)
 	var body: VBoxContainer = shell.body
 	var columns := Kit.hbox(12)
 	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL

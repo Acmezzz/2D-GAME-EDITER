@@ -2,6 +2,7 @@ extends RefCounted
 ## Starts games from committed documents or screen drafts and shows load status.
 
 const UiKitScript := preload("res://src/ui/ui_kit.gd")
+const Widgets := preload("res://src/ui/field_widgets.gd")
 const Recovery := preload("res://src/map/recovery.gd")
 const EntryStore := preload("res://src/content/content_store.gd")
 const EntryFunctions := preload("res://src/content/function_decl.gd")
@@ -308,7 +309,10 @@ func open_configuration() -> void:
 		sp.step = 1
 		sp.value = float(int(app.play_cfg.get(pid, int(pd.get("def", 0)))))
 		body.add_child(app.UiKitScript.field_row(str(pd.get("name", pid)), sp, UiKitScript.LABEL_W))
-		states[pid] = func() -> Variant: return int(sp.value)
+		var flush := Widgets.spin_text_flush(sp)
+		states[pid] = func() -> int:
+			flush.call()
+			return int(sp.value)
 	var btn_row = app.UiKitScript.hbox(8)
 	btn_row.alignment = BoxContainer.ALIGNMENT_END
 	btn_row.add_child(app.UiKitScript.button("取消", func(): pop.hide(), "ghost"))

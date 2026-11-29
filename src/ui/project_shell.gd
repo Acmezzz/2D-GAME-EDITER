@@ -92,7 +92,7 @@ func save_current() -> void:
 			var res: Dictionary = await app._map_file_ctrl.commit_document("内容页保存")
 			_set_status("地图和暂存内容已保存" if res.status == "ok" else "保存未完成：" + str(res.error))
 		_:
-			var ok: bool = await app._save_manifest_file_async()
+			var ok: bool = await asset_panel.save_current()
 			_set_status("资产清单已保存" if ok else " 清单保存失败/取消：改动未落盘")
 
 ## E1：离开内容视图时记下定位（实例 + 展开的功能），回来按身份恢复。

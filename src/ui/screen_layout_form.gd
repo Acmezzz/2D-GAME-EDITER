@@ -14,7 +14,7 @@ const Targets := preload("res://src/project/startup_targets.gd")
 static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> void:
 	preview.cancel_placement()
 	commit_fields(state)
-	state.module_commits.clear()
+	state.field_commits.clear()
 	for child in form.get_children():
 		form.remove_child(child)
 		child.queue_free()
@@ -156,6 +156,7 @@ static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> 
 	font_size.value_changed.connect(func(value: float):
 		item["fontSize"] = int(value)
 		refresh_text.call())
+	state.field_commits.append(Widgets.spin_text_flush(font_size))
 	form.add_child(Kit.field_row("字号", font_size, 70))
 	form.add_child(overflow)
 	refresh_text.call()
@@ -214,6 +215,7 @@ static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> 
 				if profile != "":
 					reset.disabled = false
 				refresh_text.call())
+			state.field_commits.append(Widgets.spin_text_flush(sp))
 			controls.add_child(sp)
 		form.add_child(Kit.field_row(str(axis[1]), controls, 70))
 	var fixed_bottom := Kit.button("固定底边", func():
@@ -324,7 +326,7 @@ static func _add_module_fields(form: VBoxContainer, state: Dictionary, item: Dic
 		if Widgets.wants_frame_pick(field) and Widgets.frame_value_available(field, built):
 			var pair := func() -> Array[String]: return RefFields.frame_scope(field, fields, props, "id", true)
 			frame_pick.call(row, field, pair, set_value, built.get("pick_values", Callable()))
-		state.module_commits.append(built.get("commit", Callable()))
+		state.field_commits.append(built.get("commit", Callable()))
 
 static func _module_map_values(manifest: Dictionary, decl: Dictionary, id: String, value: Variant) -> Array:
 	if decl.get("type") != "array" and RefFields.describe(decl).kind != "map":
@@ -333,7 +335,7 @@ static func _module_map_values(manifest: Dictionary, decl: Dictionary, id: Strin
 		.filter(func(ref): return ref.kind == "map").map(func(ref): return [ref.path, ref.value])
 
 static func commit_fields(state: Dictionary) -> void:
-	for commit: Callable in state.module_commits:
+	for commit: Callable in state.field_commits:
 		if commit.is_valid():
 			commit.call()
 

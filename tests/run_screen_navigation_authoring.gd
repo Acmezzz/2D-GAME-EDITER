@@ -770,9 +770,17 @@ func verify_screen_save_scope(project: String) -> void:
 	id.text = "extra-screen"
 	list.select(first)
 	list.item_selected.emit(first)
+	var offset: SpinBox = pop.find_child("offsets_0", true, false)
+	var input := offset.get_line_edit()
+	input.grab_focus()
+	input.text = "25"
+	input.text_changed.emit(input.text)
 	press(pop, "保存参考视图")
-	check(Manifest.load_from(project).views.any(func(row): return row.view_id == "extra-screen"),
+	var views: Array = Manifest.load_from(project).views
+	check(views.any(func(row): return row.view_id == "extra-screen"),
 		"saving from an existing view also publishes the pending new screen")
+	check(views[first].layout.elements[0].offsets[0] == 25,
+		"saving the screen includes the typed offset without requiring Enter")
 	await process_frame
 
 func verify_reparent_inherited_offsets() -> void:

@@ -92,9 +92,9 @@ static func open(app, view_id := "", jump := {}) -> void:
 	var state := {"row": -1, "saving": false, "targets": [], "named_targets": [], "draft": {}, "layout": {},
 		"preview_size": "", "locale": "", "has_layout": false, "viewport_sizes": Layout.sizes(source),
 		"image_assets": Layout.image_assets(source), "project_dir": str(source.get("_dir", "")),
-		"render_revision": 0, "modules": Layout.modules(source), "module_commits": [], "manifest": source, "app": app,
+		"render_revision": 0, "modules": Layout.modules(source), "field_commits": [], "manifest": source, "app": app,
 		"resolve_options": app.project_shell.content_editor.saved_reference_options}
-	pop.tree_exited.connect(func(): state.module_commits.clear())
+	pop.tree_exited.connect(func(): state.field_commits.clear())
 	var game_render := Kit.button("游戏渲染预览", Callable(), "ghost")
 	game_render.name = "GameRenderPreview"
 	game_render.disabled = not GamePreview.supports(source, "screenLayout")

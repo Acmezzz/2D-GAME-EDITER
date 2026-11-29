@@ -24,26 +24,11 @@ var _map_actions := []
 var _palette_buttons := {}
 var _tile_back: Button
 var _geometry_menu: MenuButton
-var _layer_manage: Button
 # 画布视图开关（网格 / 框选）
 var _grid_btn: Button
 var _world_region_btn: Button
 var _select_btn: Button
 var _snap_btn: Button
-## 层下拉（决定画在哪）。按钮显示当前层名，弹层里每层一行 + 👁/🔒。
-var _layer_btn: Button
-var _layer_menu: PopupPanel
-var _layer_menu_body: VBoxContainer
-## 层管理弹窗（新建/改名/上下移/删除/运行时可见）
-# 层管理弹窗控件：layer_panel 经 host._layer_mgr 系列读写
-@warning_ignore("unused_private_class_variable")
-var _layer_mgr: PopupPanel
-@warning_ignore("unused_private_class_variable")
-var _layer_mgr_body: VBoxContainer
-@warning_ignore("unused_private_class_variable")
-var _layer_mgr_rows: VBoxContainer
-@warning_ignore("unused_private_class_variable")
-var _layer_mgr_input: LineEdit
 ## 选中实体信息条（不做属性表单，只给类型名 / 内容状态 / 去内容编辑器）
 var _sel_bar: PanelContainer
 var _sel_name: Label
@@ -51,7 +36,7 @@ var _sel_state: Label
 var _sel_eye: Button
 func _init(host) -> void:
 	app = host
-	_layer_ctrl = LayerPanel.new(self)
+	_layer_ctrl = LayerPanel.new(app)
 	_popups_ctrl = Popups.new(self)
 func _build_editor_ui() -> void:
 	app._nav_bars.clear()  # 重建时丢弃旧顶栏导航条引用（控件已 queue_free）
@@ -363,21 +348,7 @@ func _build_palette_column() -> PanelContainer:
 	col.add_child(v)
 	v.add_child(app.UiKitScript.section_label("图层"))
 
-	# —— 层下拉 + 管理按钮：层决定画在哪，place_kind（调色板）决定画什么——
-	var layer_row = app.UiKitScript.hbox(4)
-	_layer_btn = app.UiKitScript.button("层：—", Callable(), "plain")
-	_layer_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_layer_btn.clip_text = true
-	_layer_btn.custom_minimum_size.x = 120
-	_layer_btn.tooltip_text = "选择图层：图层决定画在哪，place_kind 决定画什么"
-	_layer_btn.pressed.connect(_toggle_layer_menu)
-	_layer_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	layer_row.add_child(_layer_btn)
-	var mgr_btn = app.UiKitScript.button("管理", func(): _open_layer_manager(), "ghost")
-	mgr_btn.tooltip_text = "图层管理：新建 / 改名 / 排序 / 删除 / 运行时可见"
-	_layer_manage = mgr_btn
-	layer_row.add_child(mgr_btn)
-	v.add_child(layer_row)
+	v.add_child(_layer_ctrl.build_picker())
 
 	var tools: HBoxContainer = app.UiKitScript.hbox(4)
 	tools.add_child(app.UiKitScript.section_label("资产"))
@@ -410,18 +381,6 @@ func _build_palette_column() -> PanelContainer:
 	_tile_back.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_tile_back.hide()
 	v.add_child(_tile_back)
-
-	# 弹层内容按清单重建：每层一行 = 层名 + 👁 + 🔒，显隐/锁定内联在项里（不占额外高度）。
-	# 本控制器是 RefCounted（没有 add_child），弹层挂到窗口根——和所有其他弹窗一致。
-	_layer_menu = PopupPanel.new()
-	# E3：层多时下拉要有滚动路径（U05）——最高 420px，超出滚动而不是把菜单顶出屏幕
-	var layer_scroll := ScrollContainer.new()
-	layer_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_layer_menu_body = app.UiKitScript.vbox(2)
-	_layer_menu_body.custom_minimum_size = Vector2(246, 0)
-	layer_scroll.add_child(_layer_menu_body)
-	_layer_menu.add_child(layer_scroll)
-	app.add_child(_layer_menu)
 
 	var holder := Control.new()
 	# 资产列表吃掉剩余高度（右栏检查器已删，画布与列表各得其所）
@@ -685,7 +644,8 @@ func _diagonal_shape_label(s: String) -> String:
 
 func _refresh_view_toggles() -> void:
 	var blocked: bool = not app.map_loaded
-	for control in [_layer_btn, _layer_manage, _geometry_menu, _select_btn, _world_region_btn, _snap_btn, _grid_btn]:
+	_layer_ctrl.set_disabled(blocked)
+	for control in [_geometry_menu, _select_btn, _world_region_btn, _snap_btn, _grid_btn]:
 		control.disabled = blocked
 	for button in _palette_buttons.values():
 		button.disabled = blocked
@@ -699,7 +659,7 @@ func _refresh_view_toggles() -> void:
 		_world_region_btn.set_pressed_no_signal(app.canvas.world_region_mode)
 	if _snap_btn:
 		_snap_btn.set_pressed_no_signal(app.canvas == null or app.canvas.snap_to_grid)
-	_refresh_layer_panel()
+	_layer_ctrl.refresh()
 	_refresh_sel_bar()
 
 ## 选中实体信息条：类型名 + 内容状态 + 「在工作台编辑 →」。
@@ -846,12 +806,6 @@ func _build_project_view(holder: Control) -> void:
 
 ## —— 图层面板与弹窗 ——
 
-func _toggle_layer_menu() -> void:
-	_layer_ctrl._toggle_layer_menu()
-func _open_layer_manager() -> void:
-	_layer_ctrl._open_layer_manager()
-func _refresh_layer_panel() -> void:
-	_layer_ctrl._refresh_layer_panel()
 func _open_popup(pop: PopupPanel, size := Vector2i.ZERO, parent: Window = null) -> void:
 	_popups_ctrl._open_popup(pop, size, parent)
 func _popup_body(title: String, subtitle := "") -> Dictionary:

@@ -33,9 +33,7 @@ var _selected_asset := ""
 var extra: VBoxContainer
 
 var _edef: Dictionary = {}
-var _loading := false
-## 建详情时的名字基线：写盘失败要能退回（否则失败的名字留在内存里，别处保存会带进清单）。
-var _edef_name_before := ""
+var _saving_edit := false
 
 ## 整页底色：直接画在控件自身，不额外插入节点、不占布局，也不会露出默认灰
 func _draw() -> void:
@@ -164,27 +162,39 @@ func build() -> void:
 	det.add_child(Kit.divider())
 	det.add_child(extra)
 
-	# 编辑态只改内存；失焦/回车统一提交（每击键全量写盘+整表重建太重）
-	name_edit.text_changed.connect(func(t: String):
-		if _edef.is_empty() or _loading:
-			return
-		_edef["name"] = t)
 	name_edit.text_submitted.connect(func(_t: String): _commit_name())
-	name_edit.focus_exited.connect(_commit_name)
+	name_edit.focus_exited.connect(func(): _commit_name())
 
-## 名称提交（写盘）。写失败不留「看起来已保存」的假象：把名字退回提交前的值并重建详情。
 func _commit_name() -> void:
-	if _edef.is_empty() or _loading or str(_edef.get("name", _edef_name_before)) == _edef_name_before:
-		return
-	var sid := str(_edef.get("id", ""))
-	if await host._save_manifest_file_async():
-		refresh_list(sid)
-		return
-	# 写盘失败（状态栏已报原因）：内存里改过的名字不能留着，否则别处保存会把失败值带进清单
-	var name_now := str(_edef.get("name", ""))
-	if name_now != _edef_name_before:
-		_edef["name"] = _edef_name_before
-		refresh_list(sid)
+	if not _edef.is_empty():
+		await _save_asset_field(_edef, "name", name_edit.text)
+
+func save_current() -> bool:
+	if _saving_edit:
+		return false
+	if not _edef.is_empty() and name_edit.text != _edef.get("name", _edef.id):
+		return await _save_asset_field(_edef, "name", name_edit.text)
+	return await host._save_manifest_file_async()
+
+func _save_asset_field(asset: Dictionary, key: String, value: Variant) -> bool:
+	if _saving_edit:
+		return false
+	var sid: String = asset.id
+	var previous: Variant = asset.get(key)
+	if previous == null and key == "name":
+		previous = sid
+	if previous == value:
+		return true
+	var candidate := manifest.duplicate(true)
+	AssetDecl.live_by_id(candidate, sid)[key] = value
+	_saving_edit = true
+	var saved: bool = await host._save_manifest_file_async(Callable(), candidate, "assets")
+	_saving_edit = false
+	if saved:
+		refresh_list(str(_edef.get("id", "")))
+	elif key == "name" and is_same(_edef, asset):
+		name_edit.text = previous
+	return saved
 
 # —— 视图切换 ——
 func show_detail(sid: String) -> void:
@@ -258,7 +268,7 @@ func _matches_filter(sid: String, edef: Dictionary) -> bool:
 	return q in ("%s %s %s" % [sid, AssetDecl.label_of_decl(edef, sid), edef.get("tags", [])]).to_lower()
 
 func _show_detail(sid: String) -> void:
-	# 清单原件（不是归一化副本）：名称/挂载的改动要直接写回 assets[]
+	# 保留当前声明身份；改名和挂载在副本写盘成功后再发布。
 	_edef = AssetDecl.live_by_id(manifest, sid)
 	_detail_scroll.visible = not _edef.is_empty()
 	_empty.visible = _edef.is_empty()
@@ -286,9 +296,7 @@ func _show_detail(sid: String) -> void:
 	if bool(_edef.get("disabled", false)):
 		_detail_hint.text = "已停用：不进调色板，但保留原 ID；重新启用即恢复。"
 		_detail_hint.visible = true
-	_loading = true
-	_edef_name_before = str(_edef.get("name", sid))
-	name_edit.text = _edef_name_before
+	name_edit.text = str(_edef.get("name", sid))
 	thumb.texture = _asset_texture(_edef)
 	_preview_label.visible = thumb.texture == null
 	_mount_rows(_edef)
@@ -300,14 +308,12 @@ func _show_detail(sid: String) -> void:
 	if bool(_edef.get("disabled", false)):
 		extra.add_child(Kit.button("重新启用", func(): _enable_asset(sid), "primary"))
 		if discoverable:
-			_loading = false
 			return
 	var del := Kit.button("停用资产" if discoverable else "删除此资产",
 		func(): _delete_asset_checked(sid), "ghost")
 	del.add_theme_color_override("font_color", Th.ERR)
 	del.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	extra.add_child(del)
-	_loading = false
 
 ## E3：生效配置 + 声明位置（审查 §3.6 / D17）：切片尺寸、分类、锚点、图集路径与
 ## 声明在清单里的位置——游戏侧配置出问题时，设计者能一眼定位到改哪儿。
@@ -516,44 +522,30 @@ func _add_mount_row(edef: Dictionary, mounted: Array) -> void:
 	sel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	sel.add_item("＋ 挂载功能…")
 	var pool := FunctionDecls.functions(manifest)
-	var any := false
 	for k in pool.keys():
 		if mounted.has(str(k)):
 			continue
 		var d: Dictionary = pool[k]
 		sel.add_item(str(d.get("name", k)))
 		sel.set_item_metadata(sel.get_item_count() - 1, str(k))
-		any = true
-	if not any:
+	if sel.item_count == 1:
 		sel.disabled = true
 		sel.tooltip_text = "声明池里没有可挂载的新功能了"
-		sel.select(0)
-		mounts_box.add_child(sel)
-		return
 	sel.item_selected.connect(func(idx: int):
 		if idx == 0:
-			sel.select(0)
 			return
-		var fid := str(sel.get_item_metadata(idx))
-		var arr: Array = edef.get("functions", []) if (edef.get("functions", []) is Array) else []
-		arr.append(fid)
-		edef["functions"] = arr
-		mounts_box.remove_child(sel)
-		mounts_box.queue_redraw()
-		_mount_rows(edef)
-		await host._save_manifest_file_async())
+		var arr := mounted.duplicate()
+		arr.append(sel.get_item_metadata(idx))
+		sel.select(0)
+		await _save_asset_field(edef, "functions", arr))
 	sel.select(0)
 	mounts_box.add_child(sel)
 
 ## 摘除挂载：从类型 functions 数组删 id；已有实例的绑定不受影响（绑定按码解析，码不变）。
 func _unmount(edef: Dictionary, mid: String) -> void:
-	var arr: Array = edef.get("functions", []) if (edef.get("functions", []) is Array) else []
-	if not arr.has(mid):
-		return
+	var arr: Array = edef.get("functions", []).duplicate()
 	arr.erase(mid)
-	edef["functions"] = arr
-	_mount_rows(edef)
-	await host._save_manifest_file_async()
+	await _save_asset_field(edef, "functions", arr)
 
 
 ## 资产缩略图：裁掉透明留白后再用。

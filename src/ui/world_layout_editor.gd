@@ -2,6 +2,7 @@ extends VBoxContainer
 ## Draft edits stay in this popup until the manifest write succeeds.
 
 const Kit := preload("res://src/ui/ui_kit.gd")
+const Widgets := preload("res://src/ui/field_widgets.gd")
 const Maps := preload("res://src/map/map_store.gd")
 const Layout := preload("res://src/project/world_layout.gd")
 const Preview := preload("res://src/project/game_preview.gd")
@@ -18,6 +19,7 @@ var _options: OptionButton
 var _surface: WorldCanvas
 var _notice: Label
 var _fields: Array[SpinBox] = []
+var _field_flushes: Array[Callable] = []
 var _generated_key: LineEdit
 var _replace_legacy: Button
 var _names := {}
@@ -76,6 +78,7 @@ func _build() -> void:
 		labeled.size_flags_horizontal = SIZE_EXPAND_FILL
 		dimensions.add_child(labeled)
 		_fields.append(field)
+		_field_flushes.append(Widgets.spin_text_flush(field))
 	_generated_key = LineEdit.new()
 	_generated_key.name = "WorldGeneratedKey"
 	_generated_key.placeholder_text = "可选，例如 biome/2/0；留空为普通分块"
@@ -123,6 +126,7 @@ func _refresh_list() -> void:
 	_select(_selected if keys.has(_selected) else (preferred if keys.has(preferred) else str(keys.front()) if not keys.is_empty() else ""))
 
 func _select(code: String) -> void:
+	_flush_numbers()
 	_selected = code
 	_surface.selected = code
 	for i in _options.item_count:
@@ -157,6 +161,7 @@ func _coordinate(n: float) -> int:
 func _move(code: String, at: Vector2) -> void:
 	if _saving or not _draft.chunks.has(code):
 		return
+	_flush_numbers()
 	_draft.chunks[code].origin = [_coordinate(at.x), _coordinate(at.y)]
 	_select(code)
 
@@ -189,6 +194,7 @@ func _replace_legacy_mode() -> void:
 func _open_selected() -> void:
 	if _saving:
 		return
+	_flush_numbers()
 	if _draft != _baseline:
 		_notice.text = "请先保存世界布局，再打开地图。"
 		return
@@ -200,7 +206,10 @@ func _open_selected() -> void:
 		_notice.text = "未打开地图。"
 
 func _save() -> void:
-	if _saving or _draft == _baseline:
+	if _saving:
+		return
+	_flush_numbers()
+	if _draft == _baseline:
 		return
 	var candidate := _source.duplicate(true)
 	candidate["worldLayout"] = _draft.duplicate(true)
@@ -239,6 +248,7 @@ func _open_preview() -> void:
 		"initial": "缩放和中心来自世界布局画布，切换画幅改变可见范围。"}, _capture_preview, _is_open)
 
 func _capture_preview(preset: String) -> Dictionary:
+	_flush_numbers()
 	var public: Dictionary = EditorManifest.public_data(_source)
 	public["worldLayout"] = _draft.duplicate(true)
 	var camera := _surface.camera()
@@ -254,6 +264,10 @@ func _capture_preview(preset: String) -> Dictionary:
 	return {"subject": subject, "default_size": _surface.size,
 		"current": func(): return current.call() \
 			and _draft == public.worldLayout and _surface.camera() == camera}
+
+func _flush_numbers() -> void:
+	for flush in _field_flushes:
+		flush.call()
 
 class WorldCanvas extends Control:
 	signal picked(code: String)

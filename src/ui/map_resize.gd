@@ -6,6 +6,7 @@ extends RefCounted
 const GridSpaceScript := preload("res://src/canvas/grid_space.gd")
 const UiKitScript := preload("res://src/ui/ui_kit.gd")
 const MapFormat := preload("res://src/map/map_format.gd")
+const Widgets := preload("res://src/ui/field_widgets.gd")
 
 ## 现有条目计数：{tiles, collision, objects}
 static func counts(d: Dictionary) -> Dictionary:
@@ -117,6 +118,8 @@ static func open(app) -> void:
 	h_edit.step = 1
 	h_edit.value = size.y
 	row.add_child(UiKitScript.field_row("高", h_edit))
+	var flush_width := Widgets.spin_text_flush(w_edit)
+	var flush_height := Widgets.spin_text_flush(h_edit)
 	# E3：裁剪前先列数量（当前总量 + 目标尺寸会裁掉多少），别让人盲着按应用
 	var counts_lbl := UiKitScript.hint_label("", 460)
 	body.add_child(counts_lbl)
@@ -161,6 +164,8 @@ static func open(app) -> void:
 	btn_row.alignment = BoxContainer.ALIGNMENT_END
 	btn_row.add_child(UiKitScript.button("取消", func(): pop.hide(), "ghost"))
 	btn_row.add_child(UiKitScript.button("应用", func():
+		flush_width.call()
+		flush_height.call()
 		await _apply_map_size(app, int(w_edit.value), int(h_edit.value), pop,
 			str(proj_sel.get_item_metadata(proj_sel.selected)), triangular, guard), "primary"))
 	body.add_child(btn_row)

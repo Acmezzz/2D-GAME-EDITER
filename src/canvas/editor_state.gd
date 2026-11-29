@@ -54,7 +54,6 @@ func sync_ui() -> void:
 	else:
 		app._layout_ctrl._set_palette_page(app._palette_ctrl.current_category())
 	app._layout_ctrl._refresh_tool_meta()
-	app._layout_ctrl._refresh_layer_panel()
 	app._layout_ctrl._refresh_view_toggles()
 
 ## 碰撞类型/形状下拉与画布笔刷状态对齐（画布是唯一真相）。

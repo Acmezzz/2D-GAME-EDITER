@@ -2,6 +2,7 @@ extends RefCounted
 ## Named screen coordinate domains shared by project content.
 
 const Kit := preload("res://src/ui/ui_kit.gd")
+const Widgets := preload("res://src/ui/field_widgets.gd")
 
 static func open(app) -> void:
 	var source: Dictionary = app.manifest
@@ -23,6 +24,8 @@ static func open(app) -> void:
 	body.add_child(Kit.field_row("画幅 ID", id, 76))
 	var width := _size_input()
 	var height := _size_input()
+	var flush_width := Widgets.spin_text_flush(width)
+	var flush_height := Widgets.spin_text_flush(height)
 	body.add_child(Kit.field_row("宽（像素）", width, 76))
 	body.add_child(Kit.field_row("高（像素）", height, 76))
 	var notice := Label.new()
@@ -30,6 +33,8 @@ static func open(app) -> void:
 	body.add_child(notice)
 	var state := {"index": -1, "saving": false}
 	var select_row := func(idx: int):
+		flush_width.call()
+		flush_height.call()
 		state.index = idx
 		id.editable = idx < 0
 		var row: Dictionary = rows[idx] if idx >= 0 else {}
@@ -48,6 +53,8 @@ static func open(app) -> void:
 	var save := func():
 		if state.saving:
 			return
+		flush_width.call()
+		flush_height.call()
 		var key := id.text.strip_edges()
 		var idx := int(state.index)
 		if key == "" or (idx < 0 and rows.any(func(r): return str(r.get("id", "")) == key)):

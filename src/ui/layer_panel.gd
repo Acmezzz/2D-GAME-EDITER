@@ -1,12 +1,5 @@
 extends RefCounted
-## LayerPanel：层下拉 + 层管理弹窗（从 editor_layout.gd 拆出，宿主 = editor_layout）
-
-
-# editor_layout 持有该子控制器；反向只保留弱引用，切换项目时可释放。
-var _host_ref: WeakRef
-var host:
-	get: return _host_ref.get_ref()
-var app    # 根应用（= host.app）
+## 层下拉和层管理。画布负责图层数据，面板负责控件与交互。
 const BasisFields := preload("res://src/ui/grid_basis_fields.gd")
 const LayerStyle := preload("res://src/ui/layer_style_dialog.gd")
 const Styles := preload("res://src/project/visual_styles.gd")
@@ -15,49 +8,53 @@ const TILE_GRID_PRESETS := [
 	["独立等距", {"gridProjection": "isometric"}], ["独立六边", {"gridProjection": "hexagonal"}],
 	["独立三角", {"gridProjection": "orthogonal", "gridTopology": "triangles"}]]
 
-func _init(h) -> void:
-	_host_ref = weakref(h)
-	app = h.app
+var app
+var _layer_btn: Button
+var _manage_btn: Button
+var _layer_menu: PopupPanel
+var _layer_menu_body: VBoxContainer
+var _layer_mgr: PopupPanel
+var _layer_mgr_rows: VBoxContainer
 
-## 同名转发属性（读写穿透到宿主，搬动文本零改动）
-var _layer_btn:
-	get: return host._layer_btn
-	set(v): host._layer_btn = v
-var _layer_menu:
-	get: return host._layer_menu
-	set(v): host._layer_menu = v
-var _layer_menu_body:
-	get: return host._layer_menu_body
-	set(v): host._layer_menu_body = v
-var _layer_mgr:
-	get: return host._layer_mgr
-	set(v): host._layer_mgr = v
-var _layer_mgr_body:
-	get: return host._layer_mgr_body
-	set(v): host._layer_mgr_body = v
-var _layer_mgr_rows:
-	get: return host._layer_mgr_rows
-	set(v): host._layer_mgr_rows = v
-var _layer_mgr_input:
-	get: return host._layer_mgr_input
-	set(v): host._layer_mgr_input = v
+func _init(host) -> void:
+	app = host
 
-## 同名包装方法（真实实现经 host 转发）
-func _open_popup(pop: PopupPanel, size := Vector2i.ZERO) -> void:
-	host._open_popup(pop, size)
-func _popup_body(title: String, subtitle := "") -> Dictionary:
-	return host._popup_body(title, subtitle)
-func _set_status(msg: String) -> void:
-	host._set_status(msg)
+func build_picker() -> HBoxContainer:
+	var row: HBoxContainer = app.UiKitScript.hbox(4)
+	_layer_btn = app.UiKitScript.button("层：—", _toggle_layer_menu, "plain")
+	_layer_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_layer_btn.clip_text = true
+	_layer_btn.custom_minimum_size.x = 120
+	_layer_btn.tooltip_text = "选择当前绘制的图层"
+	_layer_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_layer_btn)
+	_manage_btn = app.UiKitScript.button("管理", _open_layer_manager, "ghost")
+	_manage_btn.tooltip_text = "图层管理：新建 / 改名 / 排序 / 删除 / 运行时可见"
+	row.add_child(_manage_btn)
+	_layer_menu = PopupPanel.new()
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_layer_menu_body = app.UiKitScript.vbox(2)
+	_layer_menu_body.custom_minimum_size.x = 246
+	scroll.add_child(_layer_menu_body)
+	_layer_menu.add_child(scroll)
+	app.add_child(_layer_menu)
+	return row
+
+func set_disabled(disabled: bool) -> void:
+	_layer_btn.disabled = disabled
+	_manage_btn.disabled = disabled
 
 ## 层下拉 + 内联显隐/锁定。当前层用 ACCENT 底标出；
 ## 按钮文字同步成当前层名，这样「现在画哪一层」在左栏一眼可见，不用展开菜单。
-func _refresh_layer_panel() -> void:
+func refresh() -> void:
 	if _layer_btn == null:
 		return
 	_layer_btn.text = "层：%s  ▾" % app._layer_label(app.canvas.active_layer)
-	if _layer_menu_body == null:
-		return
+	if _layer_menu.visible:
+		_refresh_menu_rows()
+
+func _refresh_menu_rows() -> void:
 	for c in _layer_menu_body.get_children():
 		_layer_menu_body.remove_child(c)
 		c.queue_free()
@@ -85,13 +82,13 @@ func _refresh_layer_panel() -> void:
 		var locked: bool = app.canvas.is_layer_locked(i)
 		var vis_btn = app.UiKitScript.button("显示" if shown else "隐藏", func():
 			app.canvas.set_layer_hidden(i, app.canvas.is_layer_visible(i))
-			_refresh_layer_panel(), "toggle")
+			refresh(), "toggle")
 		vis_btn.button_pressed = shown
 		vis_btn.tooltip_text = "点击隐藏此层（仅编辑器）" if shown else "点击显示此层（仅编辑器）"
 		row.add_child(vis_btn)
 		var lock_btn = app.UiKitScript.button("锁定" if locked else "可编辑", func():
 			app.canvas.set_layer_locked(i, not app.canvas.is_layer_locked(i))
-			_refresh_layer_panel(), "toggle")
+			refresh(), "toggle")
 		lock_btn.button_pressed = locked
 		lock_btn.custom_minimum_size.x = 68
 		lock_btn.tooltip_text = "点击解锁此层" if locked else "点击锁定此层"
@@ -110,7 +107,7 @@ func _toggle_layer_menu() -> void:
 	if _layer_menu.visible:
 		_layer_menu.hide()
 		return
-	_refresh_layer_panel()
+	_refresh_menu_rows()
 	var at: Vector2 = _layer_btn.get_screen_position()
 	_layer_menu.reset_size()
 	_layer_menu.popup(Rect2i(Vector2i(at) + Vector2i(0, int(_layer_btn.size.y)), _layer_menu.size))
@@ -121,14 +118,15 @@ func _toggle_layer_menu() -> void:
 func _open_layer_manager() -> void:
 	var shell: Dictionary = app._popup_body("图层管理",
 		"新建 / 改名（回车提交）/ 上下排序 / 删除；「运行时」= 游戏开局该层是否显示")
-	_layer_mgr = shell.pop
-	_layer_mgr_body = shell.body
+	var pop: PopupPanel = shell.pop
+	var body: VBoxContainer = shell.body
+	_layer_mgr = pop
 	# E3：层多时要有滚动路径（U05）——列表最高 360px，超出滚动，输入行与关闭钮常驻
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 0)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_layer_mgr_body.add_child(scroll)
+	body.add_child(scroll)
 	_layer_mgr_rows = app.UiKitScript.vbox(2)
 	_layer_mgr_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_layer_mgr_rows)
@@ -136,21 +134,21 @@ func _open_layer_manager() -> void:
 	var input := LineEdit.new()
 	input.placeholder_text = "新层名"
 	input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_layer_mgr_input = input
 	row.add_child(input)
 	var create := func():
-		await app.canvas.layer_add(_layer_mgr_input.text)
-		_layer_mgr_input.clear()
+		await app.canvas.layer_add(input.text)
+		if is_instance_valid(input):
+			input.clear()
 		_rebuild_layer_mgr()
 		app._editor_state_ctrl.sync_ui()
 	input.text_submitted.connect(func(_text: String): create.call())
 	row.add_child(app.UiKitScript.button("新建层", create, "primary"))
-	_layer_mgr_body.add_child(row)
-	var close_btn: Button = app.UiKitScript.button("关闭", func(): _layer_mgr.hide(), "plain")
+	body.add_child(row)
+	var close_btn: Button = app.UiKitScript.button("关闭", pop.hide, "plain")
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	_layer_mgr_body.add_child(close_btn)
+	body.add_child(close_btn)
 	_rebuild_layer_mgr()
-	app._open_popup(_layer_mgr)
+	app._open_popup(pop)
 
 ## 重填层管理列表：读 meta.layers（layers_decl）直接重建，不依赖画布异步重建完成
 func _rebuild_layer_mgr() -> void:

@@ -214,7 +214,9 @@ func _hit(pos: Vector2) -> int:
 		candidates.append(_drag_idx)
 	var hit := -1
 	for i in candidates:
-		if (hit < 0 or i < hit) and _block_rect(i).has_point(pos):
+		if (i > hit or i == sel) and _block_rect(i).has_point(pos):
+			if i == sel:
+				return i
 			hit = i
 	return hit
 
@@ -257,11 +259,13 @@ func _press(p: Vector2) -> void:
 	# 起手快照 = 生效区间（缺省展开后的值）；拖拽增量基于它算，松手交补丁
 	_drag_orig = _eff(i).duplicate(true)
 	_preview = {}
-	if p.x > _block_rect(i).end.x - EDGE:
+	var block := _block_rect(i)
+	if p.x > block.end.x - minf(EDGE, block.size.x * 0.25):
 		_drag = "resize"
+		_drag_off_x = p.x - (block.position.x + float(_drag_orig.duration) * _pps)
 	else:
 		_drag = "move"
-		_drag_off_x = p.x - _block_rect(i).position.x
+		_drag_off_x = p.x - block.position.x
 	_moved = false
 	picked.emit(i)
 	queue_redraw()
@@ -293,8 +297,8 @@ func _motion(p: Vector2) -> void:
 	elif _drag == "resize":
 		var at0 := float(orig.get("at", 0.0))
 		# 右缘拖拽：先求绝对终点再减起点——终点被吸附到格，时长随之为合成值
-		var end := _snap((p.x - MARGIN_L) / _pps)
-		var dur := maxf(end - at0, _snap(0.0))
+		var end := _snap((p.x - MARGIN_L - _drag_off_x) / _pps)
+		var dur := maxf(end - at0, 0.0)
 		_preview = {"at": at0, "track": int(orig.get("track", 0)), "duration": dur}
 		_moved = true
 	queue_redraw()
@@ -349,6 +353,9 @@ func _visible_blocks(view: Rect2, first_track: int, last_track: int) -> Array[in
 	if _drag_idx >= 0 and not visible_rows.has(_drag_idx):
 		visible_rows.append(_drag_idx)
 	visible_rows.sort()
+	if visible_rows.has(sel):
+		visible_rows.erase(sel)
+		visible_rows.append(sel)
 	return visible_rows
 
 func _draw() -> void:

@@ -46,3 +46,17 @@
 第四批验收（Godot 4.7.2）：干净导入，170/170 脚本零诊断，126 个源码脚本编译，274 项单测、24 项试点、综合制作、卡牌、网络流程通过。屏幕流程初次失败于测试脚本重复关闭已经释放的窗口；修正夹具后，单独重跑整组屏幕导航流程通过。Windows EXE/PCK 导出成功，实际运行 11 个 MCP 工具及 512×512 密铺图闭环，导出日志确认没有打包 `dist/` 内容。日志：`dist/final-audit/forms-release-source`、`dist/final-audit/forms-release-screen`、`dist/final-audit/forms-release-mcp`。
 
 逐段复核已覆盖主场景、世界布局模型和工作区、屏幕布局模型及校验、屏幕画布与表单、参考视图库、项目内容库、演出面板及其时间轴与试听、项目切换、画幅管理、弹窗外壳、地图导航和 MCP 草稿审阅界面。完整编译和验收不能代替剩余源码逐行审查；本记录只认实际读过的实现与已复现的行为。
+
+第五批复核资产图鉴、画幅、世界布局、时间轴和图层交互：
+
+| 确认的问题 | 处理 |
+| --- | --- |
+| 取消外部清单覆盖或遇到写盘错误后，挂载增减已经影响内存中的资产，后续保存还会把这次失败的修改写进去；改名也先改活数据。 | 改名和增减挂载通过同一个入口写入清单副本，成功后再更新当前项目。保留改名的 Enter、失焦和 Ctrl+S 入口。 |
+| 同轨重叠时，时间轴点击优先落到后画的条块下面；常见的瞬发标记从正中拖也会改时长。 | 命中与绘制共用前后顺序，选择后把该条画在最前。短条的右侧热区随宽度缩小，拖时长按实际时间边界计算。 |
+| 画幅、地图尺寸、世界布局、屏幕布局和试玩整数参数的提交会读上一次值。 | 复用已有数值文本提交机制。综合流程和屏幕流程直接键入再点保存或应用，核对实际写盘和试玩参数。 |
+| 图层控制器跨布局外壳来回读写控件，每次同步工具栏都会重建下拉行，包括下拉关闭时。 | 图层面板拥有图层控件；布局只负责显示位置和可用状态。菜单展开时才建行，工具状态同步只通知一次。 |
+| 切换窗口时「项目流程关系」会关闭，使定位和编辑上下文丢失。 | 与屏幕布局和实景预览共用保留工作窗口的规则，仍可用关闭按钮或 Esc 退出。 |
+
+本批额外通读了 `src/assets/` 的四个文件，以及 `src/ui/` 的 `asset_panel`、`layer_panel`、`layer_style_dialog`、`grid_basis_fields`、`event_layers_dialog`、`game_frame_dialog`、`playtest_controller`、`startup_dialog`、`destination_slot_field`、`map_resize`、`collision_dialog`、`keyframe_curve_field`、`session_context`，和它们调用的 `project/event_layers`、`project/visual_styles`、`project/frame_picks`、`project/playtest`、`project/startup_targets`、`project/project_content_slots`、`content/authoring_catalog`、`content/declaration_pool`、`content/trigger_decl`、`content/condition_decl`、`content/step_decl`、`content/audio_decl`、`content/content_id`、`content/flow_target`、`content/keyframe_curve`、`content/step_interval_index`、`content/step_timeline`、`map/edge_ref`、`map/layer_stack`、`map/map_format`、`map/tile_layer_convert`、`map/map_flow`、`core/constants`。此前只有局部阅读证据的文件继续按未完成登记。
+
+第五批验收：干净导入，170/170 脚本零诊断，126 个源码脚本编译成功，274 项单测、24 项试点、四组图形流程全部通过。Windows EXE/PCK 导出成功，确认没有打包 `dist/` 内容；用导出程序验证 11 个 MCP 工具和 512×512 密铺地图闭环。日志：`dist/final-audit/author-controls-final-source`、`dist/final-audit/author-controls-final-package`、`dist/final-audit/author-controls-final-mcp`。

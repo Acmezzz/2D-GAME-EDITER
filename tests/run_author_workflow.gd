@@ -15,6 +15,7 @@ const WorldLayout = preload("res://src/project/world_layout.gd")
 const Workbench := preload("res://src/mcp/workbench.gd")
 const Drafts := preload("res://src/mcp/drafts.gd")
 const Widgets := preload("res://src/ui/field_widgets.gd")
+const AssetDecl := preload("res://src/assets/asset_decl.gd")
 var failures := 0
 func _initialize():
 	create_timer(180.0).timeout.connect(func():
@@ -45,6 +46,12 @@ func select_metadata(opt: OptionButton, value: String) -> void:
 			opt.item_selected.emit(i)
 			return
 	check(false, "missing option " + value)
+
+func type_number(spin: SpinBox, text: String) -> void:
+	var input := spin.get_line_edit()
+	input.grab_focus()
+	input.text = text
+	input.text_changed.emit(text)
 
 func launch_and_read(app, project_entry: bool) -> Dictionary:
 	await app._playtest_ctrl.on_play(Vector2i(-1, -1), project_entry)
@@ -502,6 +509,7 @@ func run():
 						{"id":"map", "kind":"choice", "source":"map"}, {"id":"edge", "type":"edge_ref", "mapField":"map"}]}]}],
 		"playtest": {"executable": OS.get_executable_path(), "report": true, "projectEntry": true,
 			"entryFunctions": ["second_sequence", "frame_sequence"],
+			"params": [{"id": "test_health", "name": "Test health", "arg": "--test-health=%d", "min": 0, "max": 100, "def": 10}],
 			"args": ["--headless", "--path", "%projectpath%", "--", "--map=%mapfile%", "--verify"]},
 		"mapGenerators": {"slope_room": {"name": "Slope Room", "fields": [
 			{"id": "start", "name": "Starting column", "kind": "input", "type": "int", "min": 2, "max": 5, "default": 2},
@@ -530,6 +538,7 @@ func run():
 	root.add_child(app)
 	app.manifest = manifest
 	app._build_editor_ui()
+	await author_asset_manifest_edits(app, manifest, path)
 	app._set_mode("content")
 	var ce = app.project_shell.content_editor
 	ViewportLibrary.open(app)
@@ -538,7 +547,7 @@ func run():
 	vp_id.text = "portrait"
 	var vp_dims := collect(viewport_pop, "SpinBox")
 	vp_dims[0].value = 720
-	vp_dims[1].value = 1280
+	type_number(vp_dims[1], "1280")
 	press(viewport_pop, "保存画幅")
 	await process_frame
 	check(manifest.get("viewports", []).size() == 1, "viewport published into live manifest")
@@ -1344,6 +1353,12 @@ func run():
 		and copied_room.get("objects", []).size() == 2, "room copy keeps collision, gate and contour and assigns new identity")
 	var source_platform_report := await launch_and_read(app, false)
 	check(source_platform_report.get("status") == "ready", "source room is saved and playable")
+	app._playtest_ctrl.open_configuration()
+	var play_options := _visible_popup(app)
+	type_number(collect(play_options, "SpinBox").front(), "37")
+	press(play_options, "应用")
+	check(app.play_cfg.get("test_health") == 37 and "--test-health=37" in app._playtest_ctrl._play_args(),
+		"applying playtest settings includes the value still being typed")
 	app._nav_bars[0]._refresh_map_menu()
 	app._nav_bars[0]._switch_menu.id_pressed.emit(100002)
 	await process_frame
@@ -1357,7 +1372,7 @@ func run():
 	press(pop, "添加到世界")
 	pop.find_child("WorldX", true, false).value = 0
 	pop.find_child("WorldY", true, false).value = 0
-	pop.find_child("WorldWidth", true, false).value = 96
+	type_number(pop.find_child("WorldWidth", true, false), "96")
 	press(pop, "适合窗口")
 	var world_surface = pop.find_child("WorldFootprints", true, false)
 	var start: Vector2 = world_surface._offset + Vector2(32, 32) * world_surface._zoom
@@ -1603,6 +1618,34 @@ func run():
 	print("WORKFLOW-DONE failures=", failures)
 	quit(1 if failures else 0)
 
+func author_asset_manifest_edits(app, manifest: Dictionary, path: String) -> void:
+	app._set_mode("asset", "switch")
+	var panel = app.project_shell.asset_panel
+	var before := FileAccess.get_file_as_string(path)
+	var asset := func() -> Dictionary: return AssetDecl.live_by_id(manifest, "switch")
+	check(Maps.write_text(path, before + "\n"), "simulate an external manifest change")
+	var mount: OptionButton = collect(panel.mounts_box, "OptionButton").front()
+	select_metadata(mount, "campaign")
+	var dialogs := collect(app, "ConfirmationDialog").filter(func(dialog): return dialog.visible)
+	check(dialogs.size() == 1 and asset.call().functions == ["reaction"],
+		"a pending mount does not yet change the live asset")
+	if not dialogs.is_empty():
+		dialogs[0].get_cancel_button().pressed.emit()
+		await process_frame
+		await process_frame
+	check(asset.call().functions == ["reaction"] and FileAccess.get_file_as_string(path) == before + "\n",
+		"cancelling a mount keeps the live and published declarations unchanged")
+	check(Maps.write_text(path, before), "restore the published manifest fixture")
+	select_metadata(mount, "campaign")
+	check(asset.call().functions == ["reaction", "campaign"]
+		and AssetDecl.live_by_id(JSON.parse_string(FileAccess.get_file_as_string(path)), "switch").functions == asset.call().functions,
+		"accepting a mount publishes the same declaration shown in the catalog")
+	await panel._unmount(asset.call(), "campaign")
+	panel.name_edit.text = "Switch artwork"
+	check(not asset.call().has("name"), "typing a name does not change the live declaration")
+	check(await panel.save_current() and asset.call().name == "Switch artwork"
+		and asset.call().functions == ["reaction"], "Ctrl+S commits the asset name and leaves the other fields intact")
+
 func review_mcp_draft(app, manifest: Dictionary) -> void:
 	var store := Drafts.new(app)
 	var draft := store.manage({"action": "create", "name": "AI Review"})
@@ -1635,22 +1678,21 @@ func review_mcp_draft(app, manifest: Dictionary) -> void:
 	var image := pop.find_child("MCPDraftPreview", true, false) as TextureRect
 	var maps := pop.find_child("MCPDraftMapPicker", true, false) as OptionButton
 	var refresh: Button = collect(pop, "Button").filter(func(button): return button.text == "刷新草稿")[0]
-	for i in 30:
-		if not refresh.disabled:
-			break
-		await process_frame
+	var preview_deadline := Time.get_ticks_msec() + 4000
+	while refresh.disabled and Time.get_ticks_msec() < preview_deadline:
+		await create_timer(0.02).timeout
 	check(image.visible and image.texture != null and maps.item_count == 2 and maps.get_selected_metadata() == code,
-		"draft review renders the selected unpublished map and lists the other draft map: " + str([image.visible, maps.item_count, maps.get_selected_metadata()]))
+		"draft review renders the selected unpublished map and lists the other draft map: " +
+		str(collect(pop, "Label").map(func(label): return label.text)))
 	var original_image := image.texture
 	batch.maps[code].name = "Renamed Draft Map"
 	batch.maps[code].data.meta.name = "Renamed Draft Map"
 	var edited := store.append(store.read(draft.id), batch)
 	check(edited.get("revision") == 2, "the AI can continue editing while the draft review is open")
 	refresh.pressed.emit()
-	for i in 30:
-		if not refresh.disabled:
-			break
-		await process_frame
+	preview_deadline = Time.get_ticks_msec() + 4000
+	while refresh.disabled and Time.get_ticks_msec() < preview_deadline:
+		await create_timer(0.02).timeout
 	check(maps.get_selected_metadata() == code and maps.text.begins_with("Renamed Draft Map")
 		and image.visible and image.texture != original_image,
 		"refresh shows the latest draft revision and retains the selected map ID")
@@ -1702,6 +1744,22 @@ func author_side_view_parallax(app, manifest: Dictionary) -> void:
 		"moving the camera sends the reverse layer in the opposite direction at half speed")
 
 func author_long_timeline(app, manifest: Dictionary) -> void:
+	var short := TimelineView.new()
+	short.set_steps([{"step": "NEXT", "at": 0, "duration": 4}, {"step": "NEXT", "at": 1}], Callable())
+	var marker := short._block_rect(1)
+	var patches: Array[Dictionary] = []
+	short.step_change_requested.connect(func(_row: int, _rev: int, patch: Dictionary): patches.append(patch))
+	short._press(marker.get_center())
+	check(short.sel == 1, "an overlapping time marker picks the visible upper step")
+	short._motion(marker.get_center() + Vector2(short._pps, 0))
+	short._release()
+	check(patches == [{"at": 2.0}], "dragging the center moves an instantaneous step without stretching it")
+	short._press(Vector2(marker.end.x - 1.0, marker.get_center().y))
+	short._motion(Vector2(marker.end.x + short._pps - 1.0, marker.get_center().y))
+	short._release()
+	check(patches.size() == 2 and patches[1] == {"duration": 1.0},
+		"dragging the right edge only adds the intended length to the instantaneous step")
+	short.free()
 	var steps: Array = [{"step": "NEXT", "at": 0, "duration": 10000}]
 	for i in range(1, 5000):
 		steps.append({"step": "NEXT", "at": i * 2, "track": i % 8})
@@ -1769,7 +1827,10 @@ func author_collision_batch(app, manifest: Dictionary) -> void:
 	map.collision = [{"x": 2, "y": 2, "shape": "r45", "gameRule": {"power": 8}},
 		{"x": 6, "y": 4, "type": "hazard"}]
 	var path := Maps.path_for(manifest, "collision_batch")
-	check(Maps.write(manifest, "collision_batch", map), "save the large-map collision fixture")
+	if not Maps.write(manifest, "collision_batch", map):
+		check(false, "save the large-map collision fixture: %s · %s" % [
+			Maps.write_error(map, manifest), Maps.identity_error(manifest, "collision_batch", map)])
+		return
 	await app._load_map_file(path)
 	var cvs: EditorCanvas = app.canvas
 	var history = cvs._undo_history_ctrl
@@ -2147,7 +2208,7 @@ func author_resize(app, manifest: Dictionary) -> void:
 		var popups := collect(app, "PopupPanel").filter(func(p): return p.visible)
 		var popup: PopupPanel = popups.back()
 		for spin in collect(popup, "SpinBox"):
-			spin.value = 8
+			type_number(spin, "8")
 		press(popup, "应用")
 		var dialogs := collect(app, "ConfirmationDialog").filter(func(d): return d.visible)
 		check(dialogs.size() == 1, "resize displays a confirmation before changing live data")
@@ -2923,7 +2984,7 @@ func author_visual_style(app, manifest: Dictionary) -> void:
 	map.tiles[lid] = [[0, 0, "terrain", 0, 0, 0]]
 	check(Maps.write(manifest, map_name, map), "write visual style test map")
 	await app._load_map_file(Maps.path_for(manifest, map_name))
-	app._layout_ctrl._open_layer_manager()
+	app._layout_ctrl._layer_ctrl._open_layer_manager()
 	var manager := _visible_popup(app)
 	var style := manager.find_child("LayerVisualStyle_" + lid, true, false) as Button
 	style.pressed.emit()
