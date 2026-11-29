@@ -189,6 +189,10 @@ static func bind_spin_commit(sp: SpinBox, commit: Callable) -> void:
 ## 离散控件即时提交。失败时保留控件值，由统一 commit 重试。
 ## option_resolver（可选）：Callable(decl) -> Array，元素为 {v, t} 或纯字符串，
 ## 供 choice 的 source（content:item / entity:portal,exit / map）动态取选项。
+static func is_quick_input(decl: Dictionary) -> bool:
+	return kind_of(decl) == KIND_INPUT and type_of(decl) in ["string", "int", "float", "bool"] \
+		and not decl.get("multiline", false)
+
 static func build(decl: Dictionary, value, on_set: Callable,
 		option_resolver: Callable = Callable(), key_mode := "id", frame_pick := Callable()) -> Dictionary:
 	var kind := kind_of(decl)

@@ -241,6 +241,8 @@ func _build_left() -> Control:
 
 # ──────────── 中列：只读画布预览（实现在 src/ui/content_preview.gd） ────────────
 
+var _show_binding_graph := true
+
 func _build_middle() -> Control:
 	var box := Kit.vbox(0)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -276,8 +278,12 @@ func _build_middle() -> Control:
 	for label in ["编排画布", "地图定位"]:
 		var show_graph: bool = label == "编排画布"
 		var tab := Kit.button(label, func():
+			if show_graph == _show_binding_graph or not commit_fields():
+				return
+			_show_binding_graph = show_graph
 			graph_pane.visible = show_graph
-			map_pane.visible = not show_graph, "toggle")
+			map_pane.visible = not show_graph
+			reload_content_form(), "toggle")
 		tab.button_group = group
 		tab.set_pressed_no_signal(show_graph)
 		tabs.add_child(tab)
@@ -743,7 +749,7 @@ func _rebuild_right() -> void:
 		_r_body.add_child(Kit.divider())
 		_form_block = _build_form_block()
 		_r_body.add_child(_form_block)
-	var params := _build_instance_values(spr)
+	var params := _build_instance_values(spr, _fnbind.inline_parameters if _show_binding_graph else null)
 	if params != null:
 		_r_body.add_child(params)
 		_r_body.add_child(Kit.divider())
@@ -754,14 +760,16 @@ func _rebuild_right() -> void:
 	_form_sig = sig0
 
 func _refresh_binding_graph() -> void:
+	var next: Control = _fnbind.build_graph()
 	for child in _binding_workspace.get_children():
 		_binding_workspace.remove_child(child)
 		child.queue_free()
-	_binding_workspace.add_child(_fnbind.build_graph())
+	_binding_workspace.add_child(next)
 
-func _build_instance_values(spr: EntityNode) -> Control:
+func _build_instance_values(spr: EntityNode, quick: VBoxContainer) -> Control:
 	var box := Kit.vbox(6)
 	box.add_child(Kit.section_header("实例参数"))
+	var quick_count := 0
 	var fields: Array = AssetDecl.by_id(manifest, spr.asset).get("fields", [])
 	for fd in fields:
 		if not fd is Dictionary or fd.get("kind", "") not in ["input", "choice"] \
@@ -769,11 +777,13 @@ func _build_instance_values(spr: EntityNode) -> Control:
 			continue
 		var fid: String = fd.id
 		var value = spr.props.get(fid, fd.get("default", FieldWidgets.default_for(fd)))
+		var inline := quick != null and quick_count < 2 and FieldWidgets.is_quick_input(fd)
 		var written := {"value": spr.props.get(fid)}
 		var pair := func() -> Array[String]: return RefFields.frame_scope(fd, fields, spr.props, "id")
 		var scope: Array[String] = pair.call()
 		var current := func() -> bool:
-			return box.get_parent() == _r_body and is_instance_valid(spr) and spr == _current_spr() \
+			return (quick.is_inside_tree() if inline else box.get_parent() == _r_body) \
+				and is_instance_valid(spr) and spr == _current_spr() \
 				and spr.props.get(fid) == written.value
 		var apply := func(v) -> bool:
 			# 实例差量先恢复节点，再通知选中。旧控件失焦时不能盖掉刚恢复的值。
@@ -809,7 +819,11 @@ func _build_instance_values(spr: EntityNode) -> Control:
 			frame_pick.call(field_row, fd, pair, apply, built.get("pick_values", Callable()))
 		if fid == _field_focus:
 			Kit.highlight_field_row(field_row)
-		box.add_child(field_row)
+		if inline:
+			quick.add_child(field_row)
+			quick_count += 1
+		else:
+			box.add_child(field_row)
 		_pending_commits.append(built.commit)
 	if box.get_child_count() > 1:
 		return box
@@ -1035,7 +1049,7 @@ func open_content_timeline(fn_id: String, cid: String, context: String, time: Va
 ## —— 拆到 src/ui/fn_bind.gd / content_form.gd / steps_panel.gd（调用点保持不变） ——
 
 func _build_form_block() -> Control:
-	return _form._build_form_block()
+	return _form._build_form_block(_fnbind.inline_fields if _show_binding_graph else null)
 func _resolve_fn(f: Dictionary) -> Dictionary:
 	return _fnbind._resolve_fn(f)
 func _delete_fn(i: int) -> void:

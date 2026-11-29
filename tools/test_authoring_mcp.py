@@ -183,7 +183,7 @@ def run(editor, godot, logs):
                     {"op": "content.put", "function": "scene", "as": "content", "data": {
                         "name": "两帧演出", "steps": [{"step": "CUE0", "at": 0.25, "duration": 0.5, "fields": {}}]}},
                     {"op": "binding.put", "map": board, "instance": "$terminal", "function": "scene",
-                     "as": "binding", "data": {"content": "$content", "editorGroup": "入场"}},
+                     "as": "binding", "data": {"content": "$content", "editorGroup": "入场", "editorPosition": [20.5, -32]}},
                     {"op": "group.put", "data": {"name": "共享前景", "drawingMap": "$draw", "maps": [board], "drawOrder": 3}},
                     {"op": "view.put", "view": "main", "data": {"name": "主屏幕", "layout": {"elements": [
                         {"id": "title", "kind": "text", "anchors": [0.1, 0.2, 0.9, 0.4], "text": "画面"}]}}},
@@ -198,6 +198,8 @@ def run(editor, godot, logs):
                 assert call("query_content", kind="objects", draft=draft, map=board)[0]["total"] == 0
                 rev = call("manage_draft", action="redo", draft=draft, revision=rev)[0]["revision"]
                 assert call("query_content", kind="objects", draft=draft, map=board)[0]["total"] == 1
+                binding = call("query_content", kind="bindings", draft=draft, map=board)[0]["items"][0]
+                assert binding["editorPosition"] == [20.5, -32] and binding["editorGroup"] == "入场"
                 assert call("query_content", kind="groups", draft=draft, map=board)[0]["drawings"][0]["drawOrder"] == 3
                 candidates, _ = call("query_content", kind="candidates", draft=draft, domains={"maps": True, "contentTypes": ["scene"]})
                 assert any(row["target"].get("content") == ids["$content"] for row in candidates["items"])

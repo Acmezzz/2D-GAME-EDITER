@@ -276,10 +276,26 @@ func author_timed_sequence(app, ce, fn_id: String, start: String, duration: Stri
 	pop.hide()
 	await process_frame
 
-func message_for_binding(form: Control, value: String) -> void:
-	var editor: LineEdit = collect(form, "LineEdit").back()
-	editor.text = value
-	editor.text_submitted.emit(value)
+func message_for_binding(ce, value: String) -> void:
+	var editor: LineEdit = ce.root.find_child("ContentField_message", true, false)
+	check(editor != null and ce.root.find_child("BindingGraph", true, false).is_ancestor_of(editor),
+		"message is editable in the selected node")
+	if editor != null:
+		editor.text = value
+		editor.text_submitted.emit(value)
+
+func pick_reaction(ce) -> void:
+	var candidate: PopupPanel = _visible_popup(ce.app)
+	check(candidate != null, "canvas opens the function picker")
+	if candidate == null:
+		return
+	for list in collect(candidate, "ItemList"):
+		for i in list.item_count:
+			if list.get_item_metadata(i).id == "reaction":
+				list.select(i)
+				list.item_activated.emit(i)
+				return
+	check(false, "picker lists the repeatable reaction")
 
 func author_reactions(ce) -> void:
 	var panel: Control = ce._r_body
@@ -294,49 +310,77 @@ func author_reactions(ce) -> void:
 	if inherited_options.size() != 1:
 		return
 	select_metadata(inherited_options[0], "TUCH")
-	message_for_binding(ce._form_block, "entered")
-	press(ce.root, "添加功能…")
-	var candidate: PopupPanel = _visible_popup(ce.app)
-	for list in collect(candidate, "ItemList"):
-		for i in list.item_count:
-			if list.get_item_metadata(i).id == "reaction":
-				list.select(i)
-				list.item_activated.emit(i)
-				break
+	message_for_binding(ce, "entered")
+	await process_frame
+	var graph: GraphEdit = ce.root.find_child("BindingGraph", true, false)
+	var spot := (graph.size * Vector2(0.12, 0.83)).round()
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.double_click = true
+	var expected := ((spot + graph.scroll_offset) / graph.zoom).round()
+	click.position = graph.get_global_transform_with_canvas() * spot
+	root.push_input(click)
+	click.pressed = false
+	click.double_click = false
+	root.push_input(click)
+	pick_reaction(ce)
 	var live: Array = ce._current_fns()
 	check(live.size() == 2 and live[0].get("mounted", false) and not live[1].get("mounted", false),
-		"same function gains one independent row without duplicating mount")
+		"placing a node creates an independent binding without duplicating the mount")
 	if live.size() != 2:
 		return
+	check(live[1].get("editorPosition") == [expected.x, expected.y], "node is placed at the clicked graph coordinate")
 	var extra_id := str(live[1].get("bindingId", ""))
 	var options: Array = collect(panel, "OptionButton").filter(
 		func(item): return item.is_inside_tree() and item.item_count == 3 and item.get_item_metadata(1) == "TUCH")
 	select_metadata(options.back(), "LEAV")
-	var entered: Node = ce.root.find_child("BindingRow1", true, false)
-	var exited: Node = ce.root.find_child("BindingRow2", true, false)
-	check(entered != null and exited != null and entered.get_parent().get_meta("lane", "") == "trigger:TUCH"
-		and exited.get_parent().get_meta("lane", "") == "trigger:LEAV", "bindings are shown in distinct timing lanes")
-	var group := panel.find_child("BindingGroup", true, false) as LineEdit
-	group.text_submitted.emit("Outro")
-	exited = ce.root.find_child("BindingRow2", true, false)
-	var named: bool = exited != null and exited.get_parent().get_meta("lane", "") == "group:Outro"
-	var config := ce.root.find_child("InstanceParametersNode", true, false) as Button
-	var filter := ce.root.find_child("BindingLaneFilter", true, false) as OptionButton
-	select_metadata(filter, "group:Outro")
-	check(named and ce._current_fns()[1].trigger == "LEAV"
-		and config != null and ce.root.find_child("InstanceParametersNode", true, false) == null
-		and ce.root.find_child("BindingRow1", true, false) == null, "named groups are filterable and preserve trigger data")
-	message_for_binding(ce._form_block, "exited")
+	graph = ce.root.find_child("BindingGraph", true, false)
+	check(not graph.is_node_connected(&"BindingNode1", 0, &"BindingNode2", 0),
+		"nodes with different timings have no sequence connection")
+	var exited := graph.get_node("BindingNode2") as GraphNode
+	graph.snapping_enabled = false
+	await process_frame
+	graph.scroll_offset = exited.position_offset * graph.zoom - Vector2(48, 130)
+	await process_frame
+	var from := exited.get_global_transform_with_canvas() * Vector2(28, 14)
+	var before_drag := exited.position_offset
+	var to := from + Vector2(60, -40)
+	click.position = from
+	click.pressed = true
+	root.push_input(click, true)
+	var drag := InputEventMouseMotion.new()
+	drag.position = to
+	drag.relative = to - from
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(drag, true)
+	click.position = to
+	click.pressed = false
+	root.push_input(click, true)
+	var saved_position: Array = ce._current_fns()[1].editorPosition
+	var moved_to := Vector2(saved_position[0], saved_position[1])
+	check(moved_to.is_equal_approx(exited.position_offset) and moved_to.x > before_drag.x and moved_to.y < before_drag.y
+		and ce._current_fns()[1].order == 2
+		and ce._current_fns()[1].trigger == "LEAV", "node drag changes only its position")
+	message_for_binding(ce, "exited")
+	var add := exited.find_child("InsertBinding", true, false) as Button
+	add.pressed.emit()
+	pick_reaction(ce)
+	graph = ce.root.find_child("BindingGraph", true, false)
+	check(ce._current_fns().size() == 3 and ce._current_fns()[2].trigger == "LEAV"
+		and graph.is_node_connected(&"BindingNode2", 0, &"BindingNode3", 0),
+		"inserting from a node inherits its timing and draws the ordered connection")
+	if ce._current_fns().size() == 3:
+		ce._delete_fn(2)
+	(ce.root.find_child("BindingRow2", true, false) as Button).pressed.emit()
 	ce.remember_context()
 	press(panel, "↑")
-	check(ce._restore_fn_index() == 0 and ce._current_fns()[0].bindingId == extra_id,
-		"reorder preserves identity and restores the same binding")
+	graph = ce.root.find_child("BindingGraph", true, false)
+	check(ce._restore_fn_index() == 0 and ce._current_fns()[0].bindingId == extra_id
+		and (graph.get_node("BindingNode1") as GraphNode).position_offset.is_equal_approx(moved_to),
+		"reorder preserves the independent binding identity and its manual layout")
 	ce._delete_fn(1)
 	check(ce._current_fns().size() == 2, "inherited row cannot be deleted")
-	ce._add_fn("reaction")
-	check(ce._current_fns().size() == 3, "a third independent row can be added")
-	ce._delete_fn(2)
-	check(ce._current_fns().size() == 2, "only the added row is removed")
 
 func as_array_controls(n: Node, field: String) -> Array:
 	return collect(n, "VBoxContainer").filter(func(item): return item.get_meta("array_field", "") == field)
@@ -1049,10 +1093,11 @@ func run():
 		app.canvas.pick_mode_code = app.canvas.pick_candidate_at(markers[0].pos)
 		app._end_canvas_pick(true)
 	await process_frame
-	author_reactions(ce)
+	await author_reactions(ce)
 	# The independent row has moved before the inherited row. Both contents are still staged.
 	var reaction_rows: Array = ce._current_fns()
 	var reaction_id: String = reaction_rows[0].content
+	var reaction_layout: Array = reaction_rows[0].editorPosition
 	var board_path := Maps.path_for(manifest, "board")
 	var board_digest := FileAccess.get_sha256(board_path)
 	ce._open_steps_editor(0)
@@ -1187,6 +1232,12 @@ func run():
 		and board_report.get("result", {}).get("reactions") == {"TUCH":["entered"],"LEAV":["exited"]},
 		"separate game process follows editor-authored directed edge: " + str(board_report))
 	var reopened := Maps.read(manifest, "board")
+	var switch_rows: Array = (reopened.get("objects", []) as Array).filter(func(row):
+		return row.get("code") == "SW01" and not row.get("functions", []).is_empty())
+	var position: Array = switch_rows[0].functions[0].get("editorPosition", []) if not switch_rows.is_empty() else []
+	check(position.size() == 2 and is_equal_approx(float(position[0]), float(reaction_layout[0]))
+		and is_equal_approx(float(position[1]), float(reaction_layout[1])),
+		"binding layout persists in the saved map alongside unchanged game timing")
 	var cells: Array = reopened.get("meta", {}).get("cellGraph", {}).get("cells", [])
 	check(cells.size() == 2 and cells[1].neighbors == ["a"], "graph and directed link reopened from disk")
 	var saved_edges: Array = reopened.meta.cellGraph.get("edges", [])

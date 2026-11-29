@@ -91,7 +91,7 @@ func _resolve_fn(f: Dictionary) -> Dictionary:
 ## 内容表单：字段按功能声明渲染（声明 = 游戏侧契约，编辑器只建控件不解释语义）。
 ## 内容文件结构 {id, function: 功能码, name, fields:{字段码:值}}。
 ## 磁盘上的 function/fields 键一律是执行码（ensure_codes 保证），严格按码、无回退。
-func _build_form_block() -> Control:
+func _build_form_block(quick: VBoxContainer) -> Control:
 	var box := Kit.vbox(6)
 	var fns := _current_fns()
 	var i := _selected_fn
@@ -164,7 +164,8 @@ func _build_form_block() -> Control:
 	_pending_commits.append(push_name)
 	name_edit.text_submitted.connect(func(_t: String): push_name.call())
 	name_edit.focus_exited.connect(func(): push_name.call())
-	box.add_child(Kit.field_row("显示名", name_edit, 56))
+	name_edit.name = "BindingDisplayName"
+	(quick if quick != null else box).add_child(Kit.field_row("显示名", name_edit, 56))
 
 	# 演出功能（声明 "steps": true）：只读摘要 + 子面板入口。步骤数组是这类功能
 	# 内容的主体；普通字段/条件区照常渲染在下方（演出功能也可以有字段）。
@@ -179,9 +180,13 @@ func _build_form_block() -> Control:
 		var slabel := Kit.hint_label("演出步骤：%s" % sum, RIGHT_W - 200)
 		slabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		srow.add_child(slabel)
-		srow.add_child(Kit.button("编辑演出", func():
+		var edit_steps := Kit.button("编辑演出", func():
 			if _form_binding_matches(i, target):
-				_open_steps_editor(i), "primary"))
+				_open_steps_editor(i), "primary")
+		if quick != null:
+			quick.add_child(edit_steps)
+		else:
+			srow.add_child(edit_steps)
 		box.add_child(srow)
 		box.add_child(Kit.divider())
 
@@ -189,10 +194,16 @@ func _build_form_block() -> Control:
 	if fields.is_empty():
 		box.add_child(Kit.hint_label("这个功能没有声明可填字段；填个名字即可。", RIGHT_W - 40))
 	var cur: Dictionary = data.get("fields", {}) if data.get("fields", {}) is Dictionary else {}
+	var quick_count := 0
 	for fd in fields:
-		if not (fd is Dictionary):
+		if not fd is Dictionary:
 			continue
-		box.add_child(_build_field_row(i, fn_id, fd, cur, fields, target))
+		var row := _build_field_row(i, fn_id, fd, cur, fields, target)
+		if quick != null and quick_count < 2 and FieldWidgets.is_quick_input(fd):
+			quick.add_child(row)
+			quick_count += 1
+		else:
+			box.add_child(row)
 	# 条件区：功能声明引用的条件库条目。条件参数是实例上填的——同一条件被不同
 	# 实例引用时参数各填各的；值与功能字段共存于同一份内容 fields（键=字段码）。
 	var cond_fds: Array = []
@@ -296,6 +307,7 @@ func _build_field_row(i: int, fn_id: String, fd: Dictionary, cur: Dictionary, si
 	var built := FieldWidgets.build(d, val, apply, options, "code", frame_pick)
 	if built.get("commit") is Callable and (built.commit as Callable).is_valid():
 		_pending_commits.append(built.commit)
+	built.ctl.name = "ContentField_" + fid
 	var field_row := Kit.field_row(label, built.ctl, 96)
 	# E1：按声明显示能给出的说明（类型/范围/缺省/码）；契约没有独立说明/单位键，不发明
 	var tip := FieldWidgets.decl_tooltip(fd)

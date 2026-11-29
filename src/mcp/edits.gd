@@ -385,11 +385,13 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 		id = Functions.new_binding_id(bindings)
 		bindings[at]["bindingId"] = id
 	for key in data:
-		if key not in ["content", "trigger", "order", "parallel", "enabled", "name", "editorGroup"]:
+		if key not in ["content", "trigger", "order", "parallel", "enabled", "name", "editorGroup", "editorPosition"]:
 			return {"error": "绑定字段不可编辑：" + str(key)}
-		if key == "editorGroup" and data[key] == null:
+		if key in ["editorGroup", "editorPosition"] and data[key] == null:
 			bindings[at].erase(key)
 		elif key != "order":
+			if key == "editorPosition" and not _pair(data[key], false):
+				return {"error": "节点坐标须为两个有限数值 [x, y]。"}
 			bindings[at][key] = data[key]
 	if position != at:
 		bindings.insert(position, bindings.pop_at(at))

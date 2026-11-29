@@ -1,5 +1,5 @@
 extends RefCounted
-## 实例编排画布和绑定操作。线条只表示归属和显示顺序。
+## 实例编排画布和绑定操作；排版坐标与执行顺序独立。
 ## repeatable 声明允许从菜单添加同功能的独立绑定；继承行与附加行分开识别。
 
 const Kit := preload("res://src/ui/ui_kit.gd")
@@ -7,6 +7,14 @@ const Th := preload("res://src/ui/ui_theme.gd")
 const FunctionDecls := preload("res://src/content/function_decl.gd")
 const Catalog := preload("res://src/content/authoring_catalog.gd")
 const Assets := preload("res://src/assets/asset_decl.gd")
+const NODE_SPACING := Vector2(274, 220)
+
+class BindingCanvas extends GraphEdit:
+	func _is_in_input_hotzone(_node: Object, _port: int, _at: Vector2) -> bool:
+		return false
+
+	func _is_in_output_hotzone(_node: Object, _port: int, _at: Vector2) -> bool:
+		return false
 
 # content_editor 持有该子控制器；反向只保留弱引用，切换项目时可释放。
 var _host_ref: WeakRef
@@ -14,9 +22,13 @@ var host:
 	get: return _host_ref.get_ref()
 var app    # 根应用（= host.app）
 var _render_generation := 0
-var _graph_scroll: ScrollContainer
+var graph: GraphEdit
 var _graph_instance: EntityNode
-var _binding_filter := "__all"
+var _graph_offset := Vector2.ZERO
+var _graph_zoom := 1.0
+var _focus_added := false
+var inline_fields: VBoxContainer
+var inline_parameters: VBoxContainer
 var _recent_functions: Array = []
 
 func _init(h) -> void:
@@ -43,8 +55,6 @@ func _write_fns(n: EntityNode, fns: Array) -> void:
 	host._write_fns(n, fns)
 func _refresh_all() -> void:
 	host._refresh_all()
-func _rebuild_rows() -> void:
-	host._rebuild_rows()
 func _rebuild_right() -> void:
 	host._rebuild_right()
 func _mount_codes() -> Dictionary:
@@ -54,128 +64,202 @@ func _open_lib(i: int) -> void:
 
 func build_graph() -> Control:
 	_render_generation += 1
+	inline_fields = null
+	inline_parameters = null
 	var box := Kit.vbox(8)
 	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var spr := _current_spr()
 	if spr == null:
+		_graph_instance = null
+		graph = null
 		box.add_child(Kit.empty_state("◇", "选一个实例", "从左侧实例列表或「地图定位」选择。"))
 		return box
 	var fns := _current_fns()
-	var fields: Array = Assets.by_id(manifest, spr.asset).get("fields", [])
+	var can_add := not _function_index().is_empty()
 	var bar := HFlowContainer.new()
 	box.add_child(bar)
 	bar.add_child(Kit.section_label("功能编排"))
-	var add := Kit.button("添加功能…", func(): _open_candidates(-1), "primary")
-	add.disabled = _function_index().is_empty()
+	var add := Kit.button("添加功能…", func(): _open_candidates(-1, _free_position(_graph_point(graph.size * 0.35))), "primary")
+	add.disabled = not can_add
 	if add.disabled:
 		add.tooltip_text = "游戏工程尚未声明可添加的功能。"
 	bar.add_child(add)
-	if _selected_fn in range(fns.size()):
-		var after := Kit.button("在 #%d 后插入…" % (_selected_fn + 1), func(): _open_candidates(_selected_fn), "ghost")
-		after.disabled = add.disabled
-		bar.add_child(after)
-	if fns.is_empty() and fields.is_empty():
-		box.add_child(Kit.empty_state("", "这个实例还没有功能", "游戏工程还没有提供功能。" if add.disabled else
-			"点「添加功能」选择游戏侧提供的动作，再填写内容。"))
-		return box
-
-	var filter := OptionButton.new()
-	filter.name = "BindingLaneFilter"
-	filter.fit_to_longest_item = false
-	filter.custom_minimum_size.x = 152
-	filter.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	var names := {}
-	var lanes := {}
-	for i in fns.size():
-		var row: Dictionary = fns[i]
-		var lane := _lane_key(row)
-		if not lanes.has(lane):
-			lanes[lane] = []
-			names[lane] = row.get("editorGroup", "") if lane.begins_with("group:") else _timing_name(row)
-		lanes[lane].append(i)
-	if spr != _graph_instance or not lanes.has(_binding_filter):
-		_binding_filter = "__all"
-	filter.add_item("全部编排")
-	filter.set_item_metadata(0, "__all")
-	for lane in lanes:
-		filter.add_item("%s · %d" % [names[lane], lanes[lane].size()])
-		filter.set_item_metadata(filter.item_count - 1, lane)
-		if lane == _binding_filter:
-			filter.select(filter.item_count - 1)
-	var previous_filter := filter.selected
-	filter.item_selected.connect(func(i: int):
-		if not commit():
-			filter.select(previous_filter)
-			return
-		_binding_filter = str(filter.get_item_metadata(i))
-		if _selected_fn >= 0 and _binding_filter != "__all" and _selected_fn not in lanes[_binding_filter]:
-			_selected_fn = -1
-		host.reload_content_form())
 	if not fns.is_empty():
-		var tools := HFlowContainer.new()
-		tools.add_child(filter)
-		tools.add_child(Kit.button("追加全部绑定到其他实例…", _copy_bindings, "ghost"))
-		box.add_child(tools)
+		bar.add_child(Kit.button("追加全部绑定到其他实例…", _copy_bindings, "ghost"))
+	box.add_child(Kit.hint_label("双击或右键空白处添加。拖标题排版；点卡片编辑，＋在该节点后插入。", 240))
+
+	if spr == _graph_instance and is_instance_valid(graph):
+		_graph_offset = graph.scroll_offset
+		_graph_zoom = graph.zoom
 	else:
-		filter.free()
-	box.add_child(Kit.hint_label("点节点在右侧编辑。连线表示编排顺序，可横向滚动查看长编排。", 198))
-	var old_scroll := Vector2i.ZERO
-	if spr == _graph_instance and is_instance_valid(_graph_scroll):
-		old_scroll = Vector2i(_graph_scroll.scroll_horizontal, _graph_scroll.scroll_vertical)
+		_graph_offset = Vector2.ZERO
+		_graph_zoom = 1.0
 	_graph_instance = spr
-	var scroll := ScrollContainer.new()
-	_graph_scroll = scroll
-	scroll.name = "BindingGraph"
-	scroll.follow_focus = true
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(scroll)
-	var rows := Kit.vbox(12)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
-	var selected: Button
-	if _binding_filter == "__all" and not fields.is_empty():
-		var parameters := _node_card("实例参数\n%d 个字段" % fields.size(), _pick_instance_values, _selected_fn < 0)
-		parameters.name = "InstanceParametersNode"
-		_lane(rows, "实例配置").add_child(parameters)
-	for key in lanes:
-		if _binding_filter != "__all" and key != _binding_filter:
-			continue
-		var lane := _lane(rows, "%s · %d 项" % [names[key], lanes[key].size()])
-		lane.set_meta("lane", key)
-		for i in lanes[key]:
-			var entry := _build_fn_row(i, fns[i])
-			if i != lanes[key][0]:
-				lane.add_child(_link())
-			lane.add_child(entry)
-			if i == _selected_fn:
-				selected = entry
-	scroll.set_deferred("scroll_horizontal", old_scroll.x)
-	scroll.set_deferred("scroll_vertical", old_scroll.y)
-	if selected != null:
-		_reveal_selected.call_deferred(scroll, selected)
+	graph = BindingCanvas.new()
+	graph.name = "BindingGraph"
+	graph.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	graph.right_disconnects = false
+	graph.show_arrange_button = false
+	graph.add_theme_color_override("grid_minor", Th.BORDER.darkened(0.65))
+	graph.add_theme_color_override("grid_major", Th.BORDER.darkened(0.35))
+	graph.add_theme_stylebox_override("panel", Th.box(Th.BG_VOID, Th.BORDER, 0))
+	box.add_child(graph)
+	var view := graph
+	view.popup_request.connect(func(at: Vector2):
+		if can_add:
+			_add_at_blank(at))
+	view.gui_input.connect(func(event: InputEvent):
+		if can_add and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
+				and event.pressed and event.double_click:
+			_add_at_blank(event.position))
+	view.end_node_move.connect(func(): _save_positions(spr, view))
+	var has_params := not (Assets.by_id(manifest, spr.asset).get("fields", []) as Array).is_empty()
+	if has_params:
+		var params := _new_node("InstanceParametersNode", "实例参数", -1, spr.raw, Vector2(20, 36))
+		var entry := _node_card("编辑实例参数", _pick_instance_values, _selected_fn < 0)
+		entry.name = "InstanceParametersButton"
+		params.add_child(entry)
+		if _selected_fn < 0:
+			inline_parameters = Kit.vbox(4)
+			params.add_child(inline_parameters)
+		params.reset_size()
+
+	var lanes := {}
+	var ordered := range(fns.size())
+	ordered.sort_custom(func(a: int, b: int):
+		var first = fns[a].get("order", a + 1)
+		var second = fns[b].get("order", b + 1)
+		return a < b if first == second else first < second)
+	var occupied: Array[Rect2] = []
+	if has_params:
+		occupied.append(Rect2(_position(spr.raw, Vector2(20, 36)), NODE_SPACING - Vector2(18, 18)))
+	for i in fns.size():
+		if fns[i].has("editorPosition"):
+			occupied.append(Rect2(_position(fns[i], Vector2.ZERO), NODE_SPACING - Vector2(18, 18)))
+	for i in ordered:
+		var row: Dictionary = fns[i]
+		var timing := str(row.get("trigger", ""))
+		var lane: Dictionary = lanes.get_or_add(timing, {
+			"y": 36.0 + (lanes.size() + int(has_params)) * NODE_SPACING.y, "x": 20.0})
+		var at := Vector2(lane.x, lane.y)
+		if not row.has("editorPosition"):
+			while occupied.any(func(rect: Rect2): return rect.intersects(Rect2(at, NODE_SPACING - Vector2(18, 18)))):
+				at.x += NODE_SPACING.x
+			lane.x = at.x + NODE_SPACING.x
+		var node := _build_fn_node(i, row, at, can_add)
+		var serial: bool = row.get("enabled", true) and not row.get("parallel", false)
+		if serial and lane.has("before"):
+			var before: GraphNode = lane.before
+			view.connect_node(before.name, 0, node.name, 0)
+		if row.get("enabled", true):
+			lane.erase("before")
+			if serial:
+				lane.before = node
+	view.zoom = _graph_zoom
+	view.set_deferred("scroll_offset", _graph_offset)
+	if _focus_added:
+		_focus_added = false
+		_reveal_added.call_deferred(view, view.get_node_or_null("BindingNode%d" % (_selected_fn + 1)))
 	return box
 
-func _lane(rows: VBoxContainer, title: String) -> HBoxContainer:
-	var section := Kit.vbox(4)
-	rows.add_child(section)
-	section.add_child(Kit.clipped_label(title, Th.ACCENT_HI, Th.FS_SMALL))
-	var lane := Kit.hbox(0)
-	section.add_child(lane)
-	return lane
+func _graph_point(local: Vector2) -> Vector2:
+	return ((local + graph.scroll_offset) / graph.zoom).round()
 
-func _link() -> Control:
-	var link := Control.new()
-	link.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	link.custom_minimum_size.x = 20
-	link.draw.connect(func():
-		var y := link.size.y * 0.5
-		link.draw_line(Vector2(0, y), Vector2(link.size.x, y), Th.BORDER_HI, 2.0))
-	link.resized.connect(link.queue_redraw)
-	return link
+func _add_at_blank(local: Vector2) -> void:
+	var at := _graph_point(local)
+	for node in graph.get_children():
+		if node is GraphNode and Rect2(node.position_offset, node.size).has_point(at):
+			return
+	_open_candidates(-1, at)
 
-func _lane_key(row: Dictionary) -> String:
-	var group := str(row.get("editorGroup", "")).strip_edges()
-	return "group:" + group if group != "" else "trigger:" + str(row.get("trigger", ""))
+func _free_position(at: Vector2) -> Vector2:
+	var occupied: Array[Rect2] = []
+	for node in graph.get_children():
+		if node is GraphNode:
+			occupied.append(Rect2(node.position_offset, node.size).grow(12.0))
+	var rect := Rect2(at, Vector2(236, 182))
+	while true:
+		var hit := occupied.find_custom(func(other: Rect2): return rect.intersects(other))
+		if hit == -1:
+			return rect.position
+		rect.position.x = occupied[hit].end.x + 16.0
+	return at
+
+func _reveal_added(view: GraphEdit, node: GraphNode) -> void:
+	if view != graph or node == null:
+		return
+	var visible := Rect2(view.scroll_offset, view.size)
+	var point := node.position_offset * view.zoom
+	if not visible.has_point(point + Vector2(100, 75) * view.zoom):
+		view.scroll_offset = point - view.size * Vector2(0.25, 0.2)
+
+static func _position(row: Dictionary, fallback: Vector2) -> Vector2:
+	var value = row.get("editorPosition")
+	if value is Array and value.size() == 2 and (value[0] is float or value[0] is int) \
+			and (value[1] is float or value[1] is int):
+		var point := Vector2(value[0], value[1])
+		if point.is_finite():
+			return point
+	return fallback
+
+func _new_node(node_name: String, title: String, i: int, row: Dictionary, at: Vector2) -> GraphNode:
+	var node := GraphNode.new()
+	node.name = node_name
+	node.title = title
+	node.custom_minimum_size.x = 226
+	node.position_offset = _position(row, at)
+	node.set_meta("start", node.position_offset)
+	node.set_meta("binding_index", i)
+	node.get_titlebar_hbox().mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_theme_stylebox_override("panel", Th.box(Th.BG_PANEL, Th.BORDER, 6, 10, 8, 1))
+	node.add_theme_stylebox_override("panel_selected", Th.box(Th.BG_PANEL, Th.ACCENT, 6, 10, 8, 1))
+	node.add_theme_stylebox_override("titlebar", Th.box(Th.BG_RAISED, Th.BORDER, 6, 10, 6, 1))
+	node.add_theme_stylebox_override("titlebar_selected", Th.box(Th.BG_HOVER, Th.ACCENT, 6, 10, 6, 1))
+	graph.add_child(node)
+	return node
+
+func _build_fn_node(i: int, row: Dictionary, at: Vector2, can_add: bool) -> GraphNode:
+	var token := _fn_token(_current_fns(), i)
+	var node := _new_node("BindingNode%d" % (i + 1), _timing_name(row), i, row, at)
+	var line := Kit.hbox(4)
+	node.add_child(line)
+	var entry := _node_card("", func(): _pick_fn(_fn_index_of(_current_fns(), token)), i == _selected_fn)
+	entry.name = "BindingRow%d" % (i + 1)
+	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	line.add_child(entry)
+	_set_card_caption(entry, i, row)
+	var plus := Kit.button("＋", func():
+		var current := _fn_index_of(_current_fns(), token)
+		if current >= 0:
+			_open_candidates(current, _free_position(node.position_offset + Vector2(node.size.x + 28, 0))), "ghost")
+	plus.name = "InsertBinding"
+	plus.tooltip_text = "在此节点后插入功能"
+	plus.disabled = not can_add
+	line.add_child(plus)
+	# 可见端口只给自动绘制的连线用；不接手工连接信号。
+	node.set_slot(0, true, 0, Th.BORDER_HI, true, 0, Th.ACCENT_HI)
+	if i == _selected_fn:
+		inline_fields = Kit.vbox(4)
+		node.add_child(inline_fields)
+	node.reset_size()
+	return node
+
+func _save_positions(spr: EntityNode, view: GraphEdit) -> void:
+	var moved := view.get_children().filter(func(child): return child is GraphNode \
+		and child.position_offset != child.get_meta("start"))
+	if moved.is_empty() or view != graph or spr != _current_spr():
+		return
+	var history: Dictionary = app.canvas._undo_history_ctrl.inst_rows([spr])
+	if not history.get("ok", false):
+		app.canvas.push_undo()
+	for node in moved:
+		var i: int = node.get_meta("binding_index")
+		var data: Dictionary = spr.raw if i < 0 else spr.functions[i]
+		data["editorPosition"] = [node.position_offset.x, node.position_offset.y]
+		node.set_meta("start", node.position_offset)
+	if history.get("ok", false):
+		app.canvas._undo_history_ctrl.inst_commit(history.rows)
+	app.canvas._mark_ents()
 
 func build_actions() -> Control:
 	var fns := _current_fns()
@@ -183,28 +267,16 @@ func build_actions() -> Control:
 	_add_selected_actions(box, fns[_selected_fn], _fn_token(fns, _selected_fn), fns.size())
 	return box
 
-func _reveal_selected(scroll: ScrollContainer, row: Button) -> void:
-	await app.get_tree().process_frame
-	if is_instance_valid(scroll) and is_instance_valid(row) and scroll == _graph_scroll and row.is_visible_in_tree():
-		scroll.ensure_control_visible(row)
-
 func _timing_name(row: Dictionary) -> String:
 	var code := str(row.get("trigger", ""))
 	return "默认时机" if code.is_empty() else str(FunctionDecls.trigger_options(manifest, _resolve_fn(row).id).get(code, code))
-
-func _build_fn_row(i: int, row: Dictionary) -> Button:
-	var token := _fn_token(_current_fns(), i)
-	var entry := _node_card("", func(): _pick_fn(_fn_index_of(_current_fns(), token)), i == _selected_fn)
-	entry.name = "BindingRow%d" % (i + 1)
-	_set_card_caption(entry, i, row)
-	return entry
 
 func _node_card(label: String, choose: Callable, selected: bool) -> Button:
 	var entry := Kit.button(label, choose, "toggle")
 	entry.set_pressed_no_signal(selected)
 	entry.clip_text = true
 	entry.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	entry.custom_minimum_size = Vector2(182, 78)
+	entry.custom_minimum_size.y = 54
 	return entry
 
 func _pick_instance_values() -> void:
@@ -214,11 +286,10 @@ func _pick_instance_values() -> void:
 
 func refresh_selected_card() -> void:
 	var fns := _current_fns()
-	if not is_instance_valid(_graph_scroll) or _selected_fn not in range(fns.size()):
-		return
-	var card := _graph_scroll.find_child("BindingRow%d" % (_selected_fn + 1), true, false) as Button
-	if card != null:
-		_set_card_caption(card, _selected_fn, fns[_selected_fn])
+	if is_instance_valid(graph) and _selected_fn in range(fns.size()):
+		var card := graph.find_child("BindingRow%d" % (_selected_fn + 1), true, false) as Button
+		if card != null:
+			_set_card_caption(card, _selected_fn, fns[_selected_fn])
 
 func _set_card_caption(entry: Button, i: int, row: Dictionary) -> void:
 	var id: String = _resolve_fn(row).id
@@ -231,8 +302,6 @@ func _set_card_caption(entry: Button, i: int, row: Dictionary) -> void:
 		title = content
 	var name_ := title if title != "" else "未绑定内容"
 	var badges := PackedStringArray()
-	if str(row.get("editorGroup", "")).strip_edges() != "":
-		badges.append(_timing_name(row))
 	if row.get("parallel", false):
 		badges.append("并行")
 	if not row.get("enabled", true):
@@ -266,17 +335,6 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 	trg.select(chosen)
 	trg.item_selected.connect(func(n: int): _set_trigger(tok, str(trg.get_item_metadata(n))))
 	box.add_child(Kit.field_row("#%d 时机" % (i + 1), trg, 70))
-	var group := LineEdit.new()
-	group.name = "BindingGroup"
-	group.text = str(row.get("editorGroup", ""))
-	group.placeholder_text = "输入组名，回车应用"
-	group.tooltip_text = "回车应用。填相同组名的节点会显示在同一轨，触发和执行顺序不变。"
-	group.text_submitted.connect(func(text: String):
-		var value: Variant = text.strip_edges()
-		if value == "":
-			value = null
-		_patch_setting(tok, "editorGroup", value))
-	box.add_child(Kit.field_row("分组名", group, 70))
 	var settings := Kit.hbox(6)
 	box.add_child(settings)
 	var parallel := CheckBox.new()
@@ -305,7 +363,7 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 	elif mounted != i:
 		commands.add_child(Kit.del_button(func(): _delete_fn(_fn_index_of(_current_fns(), tok)), "移除此绑定；内容留在库中"))
 
-func _open_candidates(after: int) -> void:
+func _open_candidates(after: int, at_position: Vector2) -> void:
 	if not commit():
 		return
 	var fns := _current_fns()
@@ -349,7 +407,7 @@ func _open_candidates(after: int) -> void:
 			return
 		var item: Dictionary = list.get_item_metadata(selected[0])
 		popup.hide()
-		_add_fn(item.id, at, trigger if item.compatible else "")
+		_add_fn(item.id, at, trigger if item.compatible else "", at_position)
 	var populate := func():
 		list.clear()
 		var q := filter.text.strip_edges().to_lower()
@@ -390,8 +448,8 @@ func _copy_bindings() -> void:
 	var source := _current_fns().duplicate(true)
 	var mounts := _mount_codes()
 	var current: Callable = app._map_file_ctrl.document_guard(false)
-	var shell: Dictionary = app._popup_body("追加这组绑定",
-		"同图、同资产的实例可复用这组绑定。已有的单次功能会跳过；内容 ID 继续共享。", true)
+	var shell: Dictionary = app._popup_body("追加全部绑定",
+		"同图、同资产的实例可复用这些绑定。已有的单次功能会跳过；内容 ID 继续共享。", true)
 	var body: VBoxContainer = shell.body
 	var pop: PopupPanel = shell.pop
 	var list := ItemList.new()
@@ -439,6 +497,8 @@ func _copy_bindings() -> void:
 					continue
 				var row: Dictionary = original.duplicate(true)
 				row.erase("mounted")
+				row.erase("editorPosition")
+				row.erase("editorGroup")
 				row["bindingId"] = FunctionDecls.new_binding_id(rows)
 				row["order"] = rows.size() + 1
 				rows.append(row)
@@ -537,8 +597,6 @@ func _patch_setting(tok: Dictionary, key: String, value: Variant) -> void:
 		fns[i].erase(key)
 	else:
 		fns[i][key] = value
-	if key in ["trigger", "editorGroup"] and _binding_filter != "__all":
-		_binding_filter = _lane_key(fns[i])
 	_write_fns(_current_spr(), fns)
 	_rebuild_right()
 
@@ -609,7 +667,7 @@ func _move_fn(i: int, dir: int) -> void:
 
 ## 追加功能：内容留空，等用户在表单里第一次改动时再生成 ID。
 ## 绑定里写执行码；码由 ensure_codes 在加载清单时补发，这里不可能缺。
-func _add_fn(fn_id: String, after := -1, trigger := "") -> void:
+func _add_fn(fn_id: String, after := -1, trigger := "", at: Variant = null) -> void:
 	var spr := _current_spr()
 	var code := FunctionDecls.fn_code(manifest, fn_id)
 	if spr == null or code == "" or not commit() or spr != _current_spr():
@@ -628,12 +686,12 @@ func _add_fn(fn_id: String, after := -1, trigger := "") -> void:
 		next["bindingId"] = FunctionDecls.new_binding_id(fns)
 	if trigger != "":
 		next["trigger"] = trigger
-	if after >= 0 and fns[after].has("editorGroup"):
-		next["editorGroup"] = fns[after].editorGroup
+	if at is Vector2:
+		next["editorPosition"] = [at.x, at.y]
+		_focus_added = true
 	_selected_fn = fns.size() if after < 0 else after + 1
 	fns.insert(_selected_fn, next)
 	FunctionDecls.renumber_bindings(fns)
-	_binding_filter = "__all"
 	_recent_functions.erase(fn_id)
 	_recent_functions.push_front(fn_id)
 	_recent_functions.resize(mini(12, _recent_functions.size()))
