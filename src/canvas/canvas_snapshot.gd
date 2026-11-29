@@ -134,6 +134,5 @@ static func extract(cvs) -> Dictionary:
 	out["spawn"] = [sp.x, sp.y]
 	out["tiles"] = tiles
 	out["collision"] = ccells
-	out.erase("entities")   # v5：entities 段已并入 objects[]
 	out["objects"] = olist
 	return out

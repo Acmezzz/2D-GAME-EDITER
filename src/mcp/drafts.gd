@@ -168,14 +168,19 @@ func difference(batch: Dictionary, manifest_digest: String) -> Array:
 	var result := []
 	for code in batch.maps:
 		var row: Dictionary = batch.maps[code]
-		var previous := Recovery.observe(Maps.path_for(app.manifest, row.original)) if row.original != "" else {}
-		var matches: bool = previous.get("digest", "") == row.baseline
-		var decoded := Maps.decode_text(previous.text, row.original, app.manifest) if matches and row.original != "" else {}
+		var target := Maps.path_for(app.manifest, row.name)
+		var source := Maps.path_for(app.manifest, row.original) if row.original != "" else target
+		var previous := Recovery.observe(source)
+		var matches := Commit.can_write(previous, row.baseline, row.baseline == "")
+		if matches and not row.get("deleted", false) and source != target and not Maps.is_case_only_rename(source, target):
+			matches = Commit.can_write(Recovery.observe(target), "", true)
+		var decoded := Maps.decode_text(previous.text, row.original, app.manifest) if matches and row.baseline != "" else {}
 		_diff_document(result, {"kind": "map", "id": code, "name": row.name}, decoded.get("data", {}), row, matches)
 	for key in batch.contents:
 		var row: Dictionary = batch.contents[key]
 		var previous := Contents.read_ex(app.manifest, row.function, row.content)
-		var matches: bool = previous.get("digest", "") == row.baseline
+		var matches: bool = previous.status == "missing" if row.baseline == "" \
+			else previous.status == "ok" and previous.digest == row.baseline
 		_diff_document(result, {"kind": "content", "id": row.content, "function": row.function}, previous.get("data", {}), row, matches)
 	var project_matches: bool = batch.project.is_empty() or (app.manifest._manifest_digest == manifest_digest \
 		and Recovery.digest(str(app.manifest._dir).path_join("editor/editor_manifest.json")) == manifest_digest)
@@ -382,7 +387,7 @@ func completed_publish(draft: Dictionary) -> Dictionary:
 	return {}
 
 func finish_publish(draft: Dictionary, files: Array, receipt_path: String) -> Dictionary:
-	Maps.refresh_external_maps()
+	Maps.invalidate_read_cache()
 	var published := {"files": files, "published": true, "publishedRevision": int(draft.revision), "draft": draft.id}
 	var next := draft.duplicate()
 	next.erase("history")

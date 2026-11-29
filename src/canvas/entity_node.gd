@@ -189,7 +189,7 @@ func anchor() -> String:
 ## 实例实际显示尺寸：声明了 sizeFields 就读 props（事件区这类实例各自定大小），
 ## 否则用构造时算好的 base_size（editorSize / prefab 碰撞尺寸 / 1 格）。
 func display_size() -> Vector2:
-	var sf := _size_fields()
+	var sf := size_fields()
 	if sf.size() >= 2:
 		var w := int(props.get(str(sf[0]), 1))
 		var h := int(props.get(str(sf[1]), 1))
@@ -197,7 +197,7 @@ func display_size() -> Vector2:
 		return Vector2(maxi(w, 1), maxi(h, 1)) * tile_extent
 	return base_size if base_size != Vector2.ZERO else Vector2(tile_px, tile_px)
 
-func _size_fields() -> Array:
+func size_fields() -> Array:
 	var sf = decl.get("sizeFields", null)
 	return sf if sf is Array and (sf as Array).size() >= 2 else []
 
@@ -263,13 +263,15 @@ func rect() -> Rect2:
 ## 未旋转未缩放时与 rect() 四角一致；旋转/缩放后是真实占位四边形。
 ## 呈现、命中、框选共用这一份几何，不再拿未旋转外接框当真相。
 func quad() -> PackedVector2Array:
-	var r := rect()
-	var b := Transform2D(data_rotation(), data_scale(), 0.0, Vector2.ZERO)
+	var p := -anchor_off()
+	var end := p + display_size()
+	var shape_transform := rect_transform()
 	return PackedVector2Array([
-		position + b.basis_xform(r.position - position),
-		position + b.basis_xform(Vector2(r.end.x, r.position.y) - position),
-		position + b.basis_xform(r.end - position),
-		position + b.basis_xform(Vector2(r.position.x, r.end.y) - position)])
+		shape_transform * p, shape_transform * Vector2(end.x, p.y),
+		shape_transform * end, shape_transform * Vector2(p.x, end.y)])
+
+func rect_transform() -> Transform2D:
+	return Transform2D(data_rotation(), data_scale(), 0.0, position - sort_anchor())
 
 ## 数据变换里的旋转（弧度）
 func data_rotation() -> float:
@@ -559,18 +561,17 @@ func refresh_visual() -> void:
 	rotation = float(data_transform.get("rotation", 0.0))
 	flip_h = flipped_h()
 	flip_v = flipped_v()
-	# 贴图默认以 position 为中心；锚点非 center 时用 offset 把贴图推到 rect() 的位置。
-	# offset 是「未缩放局部坐标」（Sprite2D 先加 offset 再乘 scale），所以要除掉 scale。
-	# 排序点（E11）：position 含 sortAnchor，视觉反向扣回，贴图不随排序点漂移。
-	var sc := scale
-	var sa := sort_anchor()
-	offset = Vector2(
-		(display_size().x * 0.5 - anchor_off().x - sa.x) / sc.x if sc.x != 0.0 else 0.0,
-		(display_size().y * 0.5 - anchor_off().y - sa.y) / sc.y if sc.y != 0.0 else 0.0)
+	# Put the sprite center at the same transformed position as the selection box.
+	offset = (sz * 0.5 - anchor_off()) / _fit - _local_sort_offset()
 	visible = visible_flag
 	queue_redraw()
 	# R-02：poly/path 呈现子节点随声明装配；点集/变换/翻转变化都经 refresh_visual → _sync_poly_view 重绘
 	_sync_poly_view()
+
+func _local_sort_offset() -> Vector2:
+	var pivot := sort_anchor().rotated(-rotation)
+	return Vector2(pivot.x / scale.x if scale.x != 0.0 else 0.0,
+		pivot.y / scale.y if scale.y != 0.0 else 0.0)
 
 func _draw() -> void:
 	var visual = decl.get("visual")
@@ -578,7 +579,7 @@ func _draw() -> void:
 		return
 	var col := Color(str(visual.get("color", "#4fc3f7")))
 	var alpha := float(visual.get("alpha", 0.35))
-	var bounds := Rect2(-sort_anchor() - anchor_off(), display_size())
+	var bounds := Rect2(-_local_sort_offset() - anchor_off(), display_size())
 	draw_rect(bounds, Color(col, alpha), true)
 	draw_rect(bounds, Color(col, minf(1.0, alpha + 0.5)), false, 1.5)
 

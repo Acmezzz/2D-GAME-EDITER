@@ -275,7 +275,6 @@ func test_unresolved_tile_delta_restores_original_row() -> void:
 	var cell := Vector2i(1, 2)
 	var row := [1, 2, "missing", 3, 4, 1]
 	canvas.write_tile_row("L1", layer, row)
-	undo.stroke_begin()
 	undo.stroke_touch_tile("L1", cell)
 	canvas.erase_tile("L1", layer, cell)
 	undo.stroke_end()

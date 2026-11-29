@@ -211,17 +211,14 @@ func _draw() -> void:
 		var sa := sn.sort_anchor()
 		if sa != Vector2.ZERO:
 			var sp: Vector2 = sw   # position 世界坐标 = 排序点
-			var va: Vector2 = sw - sa if sli < 0 else cvs.layer_xform(sli).basis_xform(-sa)
+			var va: Vector2 = sw - sa if sli < 0 else sw + cvs.layer_xform(sli).basis_xform(-sa)
 			var scol := Color(Th.CANVAS_HANDLE, 0.9)
 			cvs.draw_line(sp + Vector2(-5, 0), sp + Vector2(5, 0), scol, 1.5)
 			cvs.draw_line(sp + Vector2(0, -5), sp + Vector2(0, 5), scol, 1.5)
 			cvs.draw_line(va, sp, Color(Th.CANVAS_HANDLE, 0.45), 1.0)
-		# 尺寸把手（R-04）：带 sizeFields 的选中实例右下角画把手方块（拖动调 props w/h）
-		var sfh = (sn.decl as Dictionary).get("sizeFields", null)
-		if sfh is Array and (sfh as Array).size() >= 2:
-			var cr: Vector2 = _wr(sn).end
-			var side = maxf(cvs.grid.cell_max() * 0.3, 6.0)
-			cvs.draw_rect(Rect2(cr - Vector2.ONE * side * 0.5, Vector2.ONE * side), Color(Th.CANVAS_HANDLE, 0.9), true)
+		var handle: Rect2 = cvs._selection_ops_ctrl.resize_handle(sn)
+		if handle.has_area():
+			cvs.draw_rect(handle, Color(Th.CANVAS_HANDLE, 0.9), true)
 		# 顶点把手（R-02）：选中 poly/path 实例画顶点方块（拖动/双击加点/右键删点）
 		if (sn as EntityNode).visual_type() != "rect":
 			var vside := 7.0 / maxf(cvs.zoom, 0.01)

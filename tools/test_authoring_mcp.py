@@ -367,15 +367,41 @@ def run(editor, godot, logs):
                 png(media[0], "live-game", (180, 120))
                 assert call("playtest", action="stop")[0]["stopped"]
                 managed = False
+                path = game / "maps/生成地图.json"
+                legacy_data = json.loads(path.read_text(encoding="utf-8"))
+                legacy_instance = next(row for row in legacy_data["objects"] if row.get("code") == ids["$terminal"])
+                legacy_instance["functions"][0].pop("bindingId")
+                write_json(path, legacy_data)
+                _, media = call("render_preview", capability="timelineFrame", map=board, instance=ids["$terminal"],
+                                bindingIndex=0, function="scene", content=ids["$content"], width=180, height=120)
+                png(media[0], "timeline-legacy-binding", (180, 120))
+                legacy_draft = call("manage_draft", action="create")[0]["id"]
+                changed, _ = call("apply_changes", draft=legacy_draft, revision=0, operations=[
+                    {"op": "binding.put", "map": board, "instance": ids["$terminal"], "bindingIndex": 0,
+                     "data": {"name": "旧绑定可编辑"}, "as": "binding"},
+                ])
+                assert changed["aliases"]["$binding"], changed
                 conflict = call("manage_draft", action="create", name="冲突检查")[0]["id"]
                 call("apply_changes", draft=conflict, revision=0, operations=[
                     {"op": "map.patch", "map": board, "data": {"spawn": [3, 3]}}])
-                path = game / "maps/生成地图.json"
                 path.write_bytes(path.read_bytes() + b"\n")
                 changes = call("manage_draft", action="diff", draft=conflict, summaryOnly=True)[0]["summary"]
                 assert changes[0]["baselineConflict"] and changes[0]["fields"] == [], changes
                 call("publish", previewOnly=True, draft=conflict, revision=1, expect_error=True)
                 call("publish", draft=conflict, revision=1, expect_error=True)
+                occupied = call("manage_draft", action="create")[0]["id"]
+                call("apply_changes", draft=occupied, revision=0, operations=[
+                    {"op": "map.create", "name": "Occupied"},
+                    {"op": "map.rename", "map": board, "name": "RenameTarget"},
+                ])
+                for label, code in (("Occupied", "OCC1"), ("RenameTarget", "OCC2")):
+                    external = json.loads(path.read_text(encoding="utf-8"))
+                    external["meta"].update(name=label, code=code)
+                    (game / "maps" / (label + ".json")).write_text(json.dumps(external), encoding="utf-8")
+                summary, _ = call("manage_draft", action="diff", draft=occupied, summaryOnly=True)
+                assert {row["name"] for row in summary["summary"] if row["baselineConflict"]} == {
+                    "Occupied", "RenameTarget"}, summary
+                call("publish", previewOnly=True, draft=occupied, revision=1, expect_error=True)
                 blocked = call("manage_draft", action="create")[0]["id"]
                 call("apply_changes", draft=blocked, revision=0, operations=[
                     {"op": "content.delete", "function": "scene", "content": ids["$content"]}])

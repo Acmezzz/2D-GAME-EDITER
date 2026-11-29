@@ -5,7 +5,7 @@ const FunctionDecls := preload("res://src/content/function_decl.gd")
 const ConditionDecls := preload("res://src/content/condition_decl.gd")
 const StepDecls := preload("res://src/content/step_decl.gd")
 const TriggerDecls := preload("res://src/content/trigger_decl.gd")
-const CollisionTypes := preload("res://src/assets/collision_types.gd")
+const DeclarationPool := preload("res://src/content/declaration_pool.gd")
 const BuiltinKinds := preload("res://src/assets/builtin_kinds.gd")
 const ContentStore := preload("res://src/content/content_store.gd")
 const CellGraph := preload("res://src/map/cell_graph.gd")
@@ -226,7 +226,7 @@ static func _validate_collision_types(data: Dictionary, issues: Array[Dictionary
 		_add(issues, "error", "collisionTypes", "must be an object or an array")
 		return
 	var ids := {}
-	for pair in CollisionTypes._decl_items(decl):
+	for pair in DeclarationPool.items(decl):
 		var tid := str(pair.id)
 		if tid == "" or ids.has(tid):
 			_add(issues, "error", "collisionTypes",

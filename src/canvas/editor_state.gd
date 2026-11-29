@@ -11,6 +11,8 @@ func _init(host) -> void:
 ## 切换图层；画布吸管可同时切回瓦片笔刷。
 func apply(tool := "", layer := -1) -> void:
 	if layer >= 0 and layer != app.canvas.active_layer:
+		if app.canvas.gesture in [EditorCanvas.Gesture.PAINT, EditorCanvas.Gesture.ERASE]:
+			app.canvas.end_gesture()
 		var ci: int = app.canvas.collision_index()
 		if layer == ci:
 			_brush_before_collision = app.canvas.place_kind
@@ -29,6 +31,8 @@ func set_brush(kind: String) -> void:
 	if app.canvas.active_layer == app.canvas.collision_index():
 		_brush_before_collision = kind
 	else:
+		if kind != app.canvas.place_kind and app.canvas.gesture == EditorCanvas.Gesture.PAINT:
+			app.canvas.end_gesture()
 		app.canvas.place_kind = kind
 
 func _gesture_hint(i: int) -> String:

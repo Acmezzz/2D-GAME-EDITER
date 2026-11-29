@@ -194,7 +194,7 @@ func open_release_check() -> void:
 	body.add_child(info)
 	var refresh := func():
 		list.clear()
-		preload("res://src/map/map_store.gd").refresh_external_maps()
+		preload("res://src/map/map_store.gd").invalidate_read_cache()
 		var checked := preload("res://src/project/project_data_check.gd").check(app.manifest)
 		var issues: Array = checked.get("issues", [])
 		for issue in issues:

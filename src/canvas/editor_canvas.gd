@@ -239,6 +239,7 @@ var _active_lid_before := ""
 # —— 装载地图数据 ——
 func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty := false) -> void:
 	_geometry_draw.cancel()
+	end_gesture()
 	# 替换 map_data 前记住活动层码；新旧下标可能不同。
 	var same_map_reload := str(cur_map_name) == map_name and keep_cam
 	_active_lid_before = layer_id(active_layer) \
@@ -257,8 +258,6 @@ func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty
 	# 节点全部重建：选区/剪贴板引用失效，清空（剪贴板只存模板数据可保留，但引用选区必须清）
 	selected_entity = null
 	selected_multi.clear()
-	# 手势单点复位（手势与起手按键清零）
-	end_gesture()
 	# 输入/区域状态一并复位：上个图的粘贴预览、区域选区、右键擦除、拖拽中状态
 	# 不能带进这张图；拖拽标志不重置会让 undo 后松手推出冗余快照。
 	# 图层显隐/锁定是按图的编辑状态，跨图泄漏会让人对着空气解锁——换图时清空。
@@ -1465,13 +1464,7 @@ func cancel_preview_gesture() -> bool:
 			_drag_origins.clear()
 			_drag_moved = false
 		Gesture.ENTITY_RESIZE:
-			if _resize_node != null and is_instance_valid(_resize_node):
-				var orig: Dictionary = _resize_orig
-				_resize_node.props[str(orig.get("wf", "w"))] = int(orig.get("w", 1))
-				_resize_node.props[str(orig.get("hf", "h"))] = int(orig.get("h", 1))
-				_resize_node.refresh_visual()
-			_resize_node = null
-			_resize_moved = false
+			_selection_ops_ctrl._cancel_entity_resize()
 		Gesture.ENTITY_VERTEX:
 			_selection_ops_ctrl._cancel_vertex_drag()
 		Gesture.SPAWN_DRAG:
@@ -1509,11 +1502,6 @@ var _drag_origins: Array = []
 @warning_ignore("unused_private_class_variable")
 var _drag_grab := Vector2.ZERO
 var _drag_moved := false
-var _resize_node: EntityNode = null   # R-04 尺寸把手拖拽的目标实例（带 sizeFields）
-var _resize_orig: Dictionary = {}     # 起手时的 {wf, hf, w, h}
-@warning_ignore("unused_private_class_variable")
-var _resize_origin := Vector2.ZERO    # 起手时 rect 左上角快照（center 锚点下 rect 原点随尺寸漂移，必须冻结）
-var _resize_moved := false
 @warning_ignore("unused_private_class_variable")
 var _vertex_node: EntityNode = null   # R-02 顶点把手拖拽的目标实例（poly/path）
 @warning_ignore("unused_private_class_variable")
@@ -1529,11 +1517,6 @@ var _spawn_origin := Vector2.ZERO
 var _stroke_last_cell := Vector2i.ZERO
 @warning_ignore("unused_private_class_variable")
 var _stroke_has_last := false
-## 涂刷笔画的撤销快照推迟到首个真实改动前才压（点击不动 = 零副作用，与出生点拖动同模式）
-## 笔画撤销覆盖标记：true = 本手势已有撤销覆盖（差量记录开启或已压快照）
-## tool_ops/canvas_input 经 cvs._paint_pushed 读写
-@warning_ignore("unused_private_class_variable")
-var _paint_pushed := false
 
 # —— 区域复制粘贴（层栈瓦片 + 碰撞 + 实体打包快照） ——
 func _any_layer_locked() -> bool:
@@ -1630,10 +1613,6 @@ func rotate_selected_90() -> bool:
 	return _selection_ops_ctrl.rotate_selected_90()
 func scale_selected(d: float) -> bool:
 	return _selection_ops_ctrl.scale_selected(d)
-func _resize_handle_hit(pos: Vector2) -> bool:
-	return _selection_ops_ctrl._resize_handle_hit(pos)
-func _begin_entity_resize(n: EntityNode) -> void:
-	_selection_ops_ctrl._begin_entity_resize(n)
 func _move_resize_preview(pos: Vector2) -> void:
 	_selection_ops_ctrl._move_resize_preview(pos)
 func _finish_entity_resize() -> void:
@@ -1723,6 +1702,15 @@ func _draw() -> void:
 		_canvas_draw_ctrl._draw()
 
 ## —— 拆到 src/canvas/canvas_input.gd 的委托（调用点保持不变） ——
+func _input(event: InputEvent) -> void:
+	# A canvas-owned gesture can end over a panel that consumes GUI input.
+	if gesture_button != 0 and event is InputEventMouseButton and not event.pressed \
+			and event.button_index == gesture_button:
+		if gesture_button == MOUSE_BUTTON_LEFT:
+			_canvas_input_ctrl._on_left_release(get_global_mouse_position())
+		else:
+			end_gesture()
+
 func _unhandled_input(event: InputEvent) -> void:
 	_canvas_input_ctrl._unhandled_input(event)
 
@@ -1735,14 +1723,10 @@ func _apply_tool(pos: Vector2) -> void:
 func _brush_cells(c: Vector2i) -> Array:
 	return _tool_ops_ctrl._brush_cells(c)
 
-func _paint(c: Vector2i) -> void:
-	_tool_ops_ctrl._paint(c)
 
 func _erase_at(pos: Vector2) -> void:
 	_tool_ops_ctrl._erase_at(pos)
 
-func _erase_hits(pos: Vector2) -> bool:
-	return _tool_ops_ctrl._erase_hits(pos)
 
 ## 自动碰撞委托（碰撞弹窗调用；源层缺省由画布回退到第一个普通层）
 func count_auto_collision(strategy := "full", replace := false, src_override := -1) -> int:

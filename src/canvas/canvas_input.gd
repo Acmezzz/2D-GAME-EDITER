@@ -63,39 +63,29 @@ func _unhandled_input(event: InputEvent) -> void:
 				# 右键 = 取消（空码是合法提交值，不能和取消混用）
 				cvs.pick_mode_cancelled.emit()
 				return
-	if event is InputEventMouseButton:
+	if event is InputEventMouseButton and event.pressed:
 		var b := event as InputEventMouseButton
-		if b.pressed:
-			match b.button_index:
-				MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-					# 滚轮缩放以鼠标为锚——鼠标下的世界点缩放前后不动。
-					# 局部鼠标读于缩放前（=锚点世界坐标）：S-half = (L-cam)*zw0，
-					# 代入 cam1 = cam0 + (S-half)*(1/zw0 - 1/z1) 化简得下式；光标在屏中心时相机不动
-					var lm: Vector2 = cvs.get_local_mouse_position()
-					var zw0: float = cvs.zoom
-					cvs.zoom = clampf(cvs.zoom * (1.15 if b.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), 0.5, 6.0)
-					if not is_equal_approx(cvs.zoom, zw0):
-						cvs.cam_pos += (lm - cvs.cam_pos) * (1.0 - zw0 / cvs.zoom)
-					cvs._update_cam()
-				MOUSE_BUTTON_MIDDLE:
-					# 起手前先取消未完成的编辑手势（E05）：否则 PAN 直接顶掉手势，
-					# 预览留在活体上、提取/保存会读到未提交坐标。
-					if cvs.cancel_preview_gesture():
-						cvs._hint("已取消未完成的编辑")
-					cvs.begin_gesture(cvs.Gesture.PAN, MOUSE_BUTTON_MIDDLE)
-				MOUSE_BUTTON_LEFT:
-					_on_left_press(pos, b)
-				MOUSE_BUTTON_RIGHT:
-					_on_right_press(pos, b.shift_pressed, b.alt_pressed)
-		else:
-			# 松手只处理「是这一颗键起的那个手势」，避免中键松手误杀左键起手的平移
-			if b.button_index == MOUSE_BUTTON_MIDDLE and cvs.gesture == cvs.Gesture.PAN \
-					and cvs.gesture_button == MOUSE_BUTTON_MIDDLE:
-				cvs.end_gesture()
-			if b.button_index == MOUSE_BUTTON_RIGHT and cvs.gesture == cvs.Gesture.ERASE:
-				cvs.end_gesture()
-			if b.button_index == MOUSE_BUTTON_LEFT:
-				_on_left_release(pos)
+		match b.button_index:
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				# 滚轮缩放以鼠标为锚——鼠标下的世界点缩放前后不动。
+				# 局部鼠标读于缩放前（=锚点世界坐标）：S-half = (L-cam)*zw0，
+				# 代入 cam1 = cam0 + (S-half)*(1/zw0 - 1/z1) 化简得下式；光标在屏中心时相机不动
+				var lm: Vector2 = cvs.get_local_mouse_position()
+				var zw0: float = cvs.zoom
+				cvs.zoom = clampf(cvs.zoom * (1.15 if b.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), 0.5, 6.0)
+				if not is_equal_approx(cvs.zoom, zw0):
+					cvs.cam_pos += (lm - cvs.cam_pos) * (1.0 - zw0 / cvs.zoom)
+				cvs._update_cam()
+			MOUSE_BUTTON_MIDDLE:
+				# 起手前先取消未完成的编辑手势（E05）：否则 PAN 直接顶掉手势，
+				# 预览留在活体上、提取/保存会读到未提交坐标。
+				if cvs.cancel_preview_gesture():
+					cvs._hint("已取消未完成的编辑")
+				cvs.begin_gesture(cvs.Gesture.PAN, MOUSE_BUTTON_MIDDLE)
+			MOUSE_BUTTON_LEFT:
+				_on_left_press(pos, b)
+			MOUSE_BUTTON_RIGHT:
+				_on_right_press(pos, b.shift_pressed, b.alt_pressed)
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		match cvs.gesture:
@@ -150,13 +140,7 @@ func _paint_path(pos: Vector2) -> void:
 		else cvs.tile_grid_for_layer(cvs.active_layer).cells_between(cvs._stroke_last_cell, c)
 	cvs._stroke_last_cell = c
 	cvs._stroke_has_last = true
-	for bc: Vector2i in cells:
-		if cvs.place_kind == "object" and not cvs._is_grid_layer(cvs.active_layer):
-			cvs._apply_tool(pos)
-			return   # 摆放不补格：一次鼠标事件只落一个实例
-		cvs._paint(bc)
-	if cells.size() > 1 and cvs._paint_pushed:
-		cvs.queue_redraw()
+	cvs._tool_ops_ctrl._paint_cells(cvs._tool_ops_ctrl._brush_cells_multi(cells))
 
 ## 擦除补格：经过的格全擦；实例命中只对当前点判（擦实例不做路径插值）
 func _erase_path(pos: Vector2) -> void:
@@ -190,6 +174,8 @@ func _on_left_press(pos: Vector2, b: InputEventMouseButton) -> void:
 			cvs._hint("已取消未完成的编辑")
 		cvs.begin_gesture(cvs.Gesture.PAN, MOUSE_BUTTON_LEFT)
 		return
+	if cvs.gesture == cvs.Gesture.ERASE:
+		cvs.end_gesture()
 	if cvs._paste_mode:
 		if cvs._region_clip.get("world", false):
 			cvs._world_region_move.paste_at(pos)
@@ -231,9 +217,8 @@ func _on_object_layer_press(pos: Vector2, b: InputEventMouseButton) -> void:
 	if vi.x >= 0:
 		cvs._begin_vertex_drag(cvs.selected_entity, vi)
 		return
-	# 尺寸把手（R-04）：选中 sizeFields 实例的右下角把手优先于移动/框选/放置
-	if cvs._resize_handle_hit(pos):
-		cvs._begin_entity_resize(cvs.selected_entity)
+	if cvs._selection_ops_ctrl.resize_handle(cvs.selected_entity).has_point(pos):
+		cvs._selection_ops_ctrl._begin_entity_resize(cvs.selected_entity, pos)
 		return
 	# E2 连线把手：选中实例的引用端点。优先于移动/框选，低于顶点/尺寸把手——
 	# 端点一般落在别的实例上，两个把手通常不重叠；重叠时几何编辑优先。
@@ -294,11 +279,7 @@ func _on_tile_layer_press(pos: Vector2, b: InputEventMouseButton) -> void:
 		cvs.begin_gesture(cvs.Gesture.BOX, MOUSE_BUTTON_LEFT)
 		cvs._drag_start = pos
 		return
-	# 撤销覆盖不在这里压：涂刷是笔画制——首个真实改动前由 _paint stroke_begin 开始差量记录
-	# （点击不动 = 零副作用，空点不再挤掉一条真实历史）。
-	# （点击不动 = 零副作用，空点不再挤掉一条真实历史）
-	cvs._paint_pushed = false
-	cvs._stroke_has_last = false
+	cvs.end_gesture()
 	cvs._apply_tool(pos)
 	cvs._stroke_last_cell = cvs._active_cell(pos)
 	cvs._stroke_has_last = true
@@ -351,17 +332,7 @@ func _on_right_press(pos: Vector2, shift := false, alt := false) -> void:
 	# 顶点删点（R-02）：右键顶点 = 删点，优先于擦除（poly≥3/path≥2 保底在实现里）
 	if not cvs._is_grid_layer(cvs.active_layer) and cvs._delete_vertex_at(pos):
 		return
-	# 空白处起手也进入追踪（E13）：从此处按住划过瓦片，沿途补擦。
-	# 撤销快照推迟到首个真实改动前压（空起手 = 零副作用）。
-	if not cvs._erase_hits(pos):
-		cvs._paint_pushed = false
-		cvs._stroke_has_last = true
-		cvs._stroke_last_cell = _stroke_cell(pos)
-		cvs.begin_gesture(cvs.Gesture.ERASE, MOUSE_BUTTON_RIGHT)
-		return
-	# H01：不预压快照。实例命中走 InstanceKey 差量（§7.5 阶段二），
-	# 瓦片/碰撞命中交给 erase_cells 首改 stroke_begin。左笔画的差量已在上面 end_gesture→stroke_end 定格。
-	cvs._paint_pushed = false
+	# 空白处同样可以起笔，拖过的格子才记入撤销。
 	cvs._stroke_has_last = true
 	cvs._stroke_last_cell = _stroke_cell(pos)
 	cvs._erase_at(pos)

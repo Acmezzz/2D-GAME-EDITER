@@ -338,9 +338,19 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 	var at := _find(bindings, "bindingId", id) if id != "" else -1
 	if id != "" and at < 0:
 		return {"error": "绑定不存在：" + id}
+	if op.has("bindingIndex"):
+		var existing = op.bindingIndex
+		if not _number(existing) or existing < 0 or existing >= bindings.size() or (at >= 0 and at != int(existing)):
+			return {"error": "bindingIndex 越界或与绑定 ID 不一致。"}
+		at = int(existing)
+		id = bindings[at].get("bindingId", "")
 	if op.op == "binding.delete":
-		if at < 0 or bindings[at].get("mounted", false):
-			return {"error": "需要已存在的普通绑定 ID。"}
+		if at < 0:
+			return {"error": "请提供现有绑定 ID 或下标。"}
+		var code_: String = bindings[at].fn
+		var mounted := Functions.entity_mounts(manifest, row.asset).any(func(item): return item.code == code_)
+		if bindings[at].get("mounted", false) or (mounted and Functions.mounted_index(bindings, code_) == at):
+			return {"error": "不能删除类型自带绑定。"}
 		bindings.remove_at(at)
 		Functions.renumber_bindings(bindings)
 		return APPLIED
@@ -369,6 +379,9 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 		id = Functions.new_binding_id(bindings)
 		at = bindings.size()
 		bindings.append({"bindingId": id, "fn": code})
+	elif id == "":
+		id = Functions.new_binding_id(bindings)
+		bindings[at]["bindingId"] = id
 	for key in data:
 		if key not in ["content", "trigger", "order", "parallel", "enabled", "name", "editorGroup"]:
 			return {"error": "绑定字段不可编辑：" + str(key)}

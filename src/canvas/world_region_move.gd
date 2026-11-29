@@ -57,20 +57,22 @@ func _collect(moving: bool) -> Dictionary:
 	var collision_index: int = cvs.collision_index()
 	for li: int in range(collision_index + 1):
 		var root_collision := li == collision_index
-		if not root_collision and not cvs.is_layer_visible(li):
+		if not cvs.is_layer_visible(li):
 			continue
 		var lid: String = cvs.layer_id(li)
 		var layer: TileMapLayer = cvs.collision if root_collision else cvs._layer_node(li)
 		var grid: GridSpace = cvs.grid if root_collision else cvs.tile_grid_for_layer(li)
 		var xf: Transform2D = cvs.layer_xform(li)
+		var window := grid.cell_window(xf.affine_inverse() * selection)
 		var rows := []
 		if root_collision:
-			for cell in layer.get_used_cells():
+			for cell in cvs._region_ops_ctrl._used_in_rect(layer, window):
 				if selection.has_point(xf * grid.cell_center_px(cell)):
 					rows.append([cell.x, cell.y, cvs._collision_meta.get(cell, {})])
 		else:
 			var cols := GridSpace.cell_columns(size.x, grid.is_tri())
-			var all: Array = cvs._region_ops_ctrl._tile_rows_in_rect(layer, lid, Rect2i(0, 0, cols, size.y))
+			var rect := window.intersection(Rect2i(0, 0, cols, size.y))
+			var all: Array = cvs._region_ops_ctrl._tile_rows_in_rect(layer, lid, rect)
 			for row in all:
 				if selection.has_point(xf * grid.cell_center_px(Vector2i(row[0], row[1]))):
 					rows.append(row)
@@ -144,7 +146,7 @@ func copy(include_graph := false, include_spawn := false, follow_edges := false)
 				if lid != "":
 					layer_names[lid] = visible[lid]
 	var spawn_world: Vector2 = cvs.spawn.get_global_position()
-	if include_spawn and selection.has_point(spawn_world):
+	if include_spawn and cvs.is_layer_visible(cvs.collision_index()) and selection.has_point(spawn_world):
 		clip.spawn = spawn_world - selection.position
 	if groups.is_empty() and objects.is_empty() and not clip.has("graph") and not clip.has("spawn"):
 		cvs._hint("框内没有符合复制选项的内容。")
@@ -191,11 +193,13 @@ func _paste_plan(origin: Vector2, clip: Dictionary, preview_only := false) -> Di
 	var groups := []
 	for src in clip.groups:
 		var li: int = cvs.collision_index() if src.root else layers[src.lid]
-		if cvs.is_layer_locked(li):
-			return {"error": "根碰撞层已锁定。"}
 		groups.append({"li": li, "lid": cvs.layer_id(li), "layer": cvs._layer_node(li),
 			"grid": cvs.grid if src.root else cvs.tile_grid_for_layer(li),
 			"rows": src.rows, "centers": src.centers, "cells": {}})
+	var collision_index: int = cvs.collision_index()
+	if (clip.has("spawn") or clip.groups.any(func(group): return group.root)) \
+			and (cvs.is_layer_locked(collision_index) or not cvs.is_layer_visible(collision_index)):
+		return {"error": "根碰撞层已锁定或隐藏。"}
 	var plan := _plan(groups, origin, "粘贴")
 	if plan.has("error"):
 		return plan

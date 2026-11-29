@@ -24,7 +24,7 @@ func _apply_tool(pos: Vector2) -> void:
 	if cvs.place_kind == "object" and not cvs._is_grid_layer(cvs.active_layer):
 		place_object(cvs.stamp_asset, cvs.active_layer, lp)
 	else:
-		_paint(cvs.tile_grid_for_layer(cvs.active_layer).pick_cell(lp))
+		_paint_cells(_brush_cells(cvs.tile_grid_for_layer(cvs.active_layer).pick_cell(lp)))
 
 
 func _brush_cells(c: Vector2i) -> Array:
@@ -37,25 +37,16 @@ func _brush_cells(c: Vector2i) -> Array:
 
 ## 路径上的多格笔刷展开（去重）：补格路径与笔刷边长共存
 func _brush_cells_multi(cells: Array) -> Array:
+	if cells.size() == 1:
+		return _brush_cells(cells[0])
 	var seen := {}
-	var out: Array = []
 	for c: Vector2i in cells:
 		for bc: Vector2i in _brush_cells(c):
-			if not seen.has(bc):
-				seen[bc] = true
-				out.append(bc)
-	return out
+			seen[bc] = true
+	return seen.keys()
 
 
-## 瓦片/碰撞笔画不压整图快照（H01）：首个真实改动前 stroke_begin 开始差量记录。
-## 实例增删使用独立的历史入口，不计入笔画。
-func _ensure_stroke_undo() -> void:
-	if not cvs._paint_pushed:
-		cvs._undo_history_ctrl.stroke_begin()
-		cvs._paint_pushed = true
-
-
-func _paint(c: Vector2i) -> void:
+func _paint_cells(cells: Array) -> void:
 	if cvs.map_root == null:
 		cvs._hint("无地图：先新建或打开一张地图")
 		return
@@ -66,35 +57,29 @@ func _paint(c: Vector2i) -> void:
 	# 有真实改动才 _mark：拖动涂刷每个 mouse-motion 都进这里，无条件 mark 会让
 	# 碰撞视图整层重画、内容预览按 map_rev 的缓存反复失效重建（热路径）
 	if cvs._is_grid_layer(cvs.active_layer):
-		paint_collision_cells(_brush_cells(c))
+		_paint_collision_cells(cells)
 	else:
-		paint_tile_cells(cvs.active_layer, _brush_cells(c))
+		_paint_tile_cells(cvs.active_layer, cells)
 
-func paint_collision_cells(cells: Array) -> bool:
-	if cvs.is_layer_locked(cvs.collision_index()):
-		return false
+func _paint_collision_cells(cells: Array) -> void:
 	var changed := false
 	for bc: Vector2i in cells:
 		var meta: Dictionary = cvs._collision_meta.get(bc, {})
 		if cvs.collision.get_cell_source_id(bc) != -1 and meta.get("type", "solid") == cvs.collision_type \
 				and meta.get("shape", "") == cvs.collision_shape:
 			continue
-		_ensure_stroke_undo()
 		cvs._undo_history_ctrl.stroke_touch_collision(bc)
 		cvs.set_collision_cell(bc, true, cvs.collision_type, cvs.collision_shape)
 		changed = true
 	if changed:
 		cvs._mark_collision()
-	return changed
 
-func paint_tile_cells(li: int, cells: Array) -> bool:
-	if cvs.is_layer_locked(li):
-		return false
+func _paint_tile_cells(li: int, cells: Array) -> void:
 	var layer: TileMapLayer = cvs._layer_node(li)
 	var src: int = cvs.source_of_asset(cvs.paint_asset)
 	if src < 0:
 		cvs._hint("当前笔刷的资产不在清单里：左栏重新选一个瓦片")
-		return false
+		return
 	var lid: String = cvs.layer_id(li)
 	var tile_grid: GridSpace = cvs.tile_grid_for_layer(li)
 	var size := MapFormat.dimensions(cvs.map_data.meta)
@@ -105,36 +90,11 @@ func paint_tile_cells(li: int, cells: Array) -> bool:
 		if layer.get_cell_source_id(bc) == src and layer.get_cell_atlas_coords(bc) == cvs.paint_cell \
 				and MapFormat.alt_of_godot(layer.get_cell_alternative_tile(bc)) == cvs.tile_alt:
 			continue
-		_ensure_stroke_undo()
 		cvs._undo_history_ctrl.stroke_touch_tile(lid, bc)
 		cvs.write_tile_row(lid, layer, [bc.x, bc.y, cvs.paint_asset, cvs.paint_cell.x, cvs.paint_cell.y, cvs.tile_alt])
 		changed = true
 	if changed:
 		cvs._mark_tiles_layer(li)
-	return changed
-
-
-## 这一格到底有没有东西可擦——起手前先判，避免压空撤销快照。
-## 只看当前层：命中本层实体 = 可擦，否则看本层瓦片/碰撞。
-func _erase_hits(pos: Vector2) -> bool:
-	if cvs.map_root == null:
-		return false
-	if cvs._entity_hit_on(cvs.active_layer, pos) != null:
-		return true
-	var lp: Vector2 = cvs._active_local(pos)
-	if cvs._is_grid_layer(cvs.active_layer):
-		for bc in _brush_cells(cvs.grid.pick_cell(lp)):
-			if cvs.collision.get_cell_source_id(bc) != -1:
-				return true
-		return false
-	var layer = cvs._layer_node(cvs.active_layer)
-	if layer == null:
-		return false
-	var lid: String = cvs.layer_id(cvs.active_layer)
-	for bc in _brush_cells(cvs.tile_grid_for_layer(cvs.active_layer).pick_cell(lp)):
-		if layer.get_cell_source_id(bc) != -1 or not cvs.unresolved_tile(lid, bc).is_empty():
-			return true
-	return false
 
 
 ## 按格批量擦除（瓦片/碰撞），返回是否有真实改动。路径补格与起手共用。
@@ -159,7 +119,6 @@ func erase_cells(cells: Array, li := -1) -> bool:
 			else layer.get_cell_source_id(bc) != -1 or not cvs.unresolved_tile(lid, bc).is_empty()
 		if not has:
 			continue
-		_ensure_stroke_undo()
 		if layer == null:
 			cvs._undo_history_ctrl.stroke_touch_collision(bc)
 			cvs.set_collision_cell(bc, false)
@@ -187,9 +146,7 @@ func _erase_at(pos: Vector2) -> void:
 	var hit: EntityNode = cvs._entity_hit_on(cvs.active_layer, pos)
 	if hit:
 		# H01：拖动中扫过实例：先 stroke_end 定格已记格（差量两步各回半程：先回实例，再回瓦片）。
-		if cvs._undo_history_ctrl._stroke_open:
-			cvs._undo_history_ctrl.stroke_end()
-			cvs._paint_pushed = false
+		cvs._undo_history_ctrl.stroke_end()
 		cvs._selection_ops_ctrl.delete_instances([hit])
 		return
 	# 碰撞元层擦除走统一入口（类型元数据一并清）——有真实改动才 _mark（热路径同 _paint）

@@ -269,7 +269,7 @@ func _on_map_selected(id: int) -> void:
 		await DraftReview.open(app)
 		return
 	if id == _MENU_REFRESH_MAPS:
-		app.MapStore.refresh_external_maps()
+		app.MapStore.invalidate_read_cache()
 		if app.map_loaded:
 			app._map_file_ctrl.refresh_event_drawings()
 		app._set_status("已刷新地图文件索引")

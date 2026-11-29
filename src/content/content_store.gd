@@ -104,12 +104,7 @@ static func clear_read_cache() -> void:
 
 ## 整体文本摘要（项目内统一算法：sha256）。
 static func file_digest(path: String) -> String:
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return ""
-	var t := f.get_as_text()
-	f.close()
-	return t.sha256_text()
+	return Store.Recovery.digest(path)
 
 ## 严格读取：区分「缺失」「损坏」「可写」（C04）。
 ## status: ok / missing / invalid；invalid 时 data 为空、error 说明原因，调用方不得覆盖原文件。
@@ -124,19 +119,17 @@ static func read_ex(m: Dictionary, kind: String, id: String) -> Dictionary:
 		if row.get("deleted", false):
 			return {"status": "missing", "data": {}, "error": "已从草稿删除"}
 		return {"status": "ok", "data": row.data.duplicate(true), "digest": row.baseline, "error": ""}
-	if not FileAccess.file_exists(path):
+	var observed := Store.Recovery.observe(path)
+	if observed.state == "missing":
 		return {"status": "missing", "data": {}, "error": "内容文件不存在"}
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
+	if observed.state != "present":
 		return {"status": "invalid", "data": {}, "error": "内容文件无法打开"}
-	var text := f.get_as_text()
-	f.close()
-	var digest := text.sha256_text()
+	var digest: String = observed.digest
 	var hit = _cache.get(path, null)
 	if hit != null and str(hit.get("digest", "")) == digest:
 		return {"status": "ok", "data": (hit.get("data", {}) as Dictionary).duplicate(true),
 			"digest": digest, "error": ""}
-	var decoded := _decode(text, id)
+	var decoded := _decode(observed.text, id)
 	if decoded.has("error"):
 		return {"status": "invalid", "data": {}, "digest": digest, "error": decoded.error}
 	var data: Dictionary = decoded.data
@@ -189,8 +182,7 @@ static func write_ex(m: Dictionary, kind: String, id: String, data: Dictionary,
 		return {"ok": false, "conflict": false}
 	if observed.state == "present" and not allow_repair and _decode(observed.text, id).has("error"):
 		return {"ok": false, "conflict": false}
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	if FileAccess.file_exists(path):
+	if observed.state == "present":
 		# 内容文件与地图同权——误写可回滚（3 层 .history，最新 .1）
 		Store.rotate_history(path)
 	# 基线存在（替换已存在文件）的写入失败要可诊断；新建按 create-only 语义已在上面拦截。
@@ -198,8 +190,7 @@ static func write_ex(m: Dictionary, kind: String, id: String, data: Dictionary,
 	return {"ok": Store.write_text(path, encode(id, data)), "conflict": false}
 
 ## 列出某类资源的 id（不含扩展名，排序）。
-## D3 修订：目录 mtime 在 Windows 上不可靠——list 不缓存（DirAccess 扫描本身很便宜），
-## 只保留 read 的文件级 mtime 缓存；写/改名/删除显式失效。
+## 列表直接扫描目录；已解析的正文按文件摘要缓存。
 static func list_ids(m: Dictionary, kind: String) -> Array:
 	var out: Array = []
 	var dir_path := dir_for(m, kind)

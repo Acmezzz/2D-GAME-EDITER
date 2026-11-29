@@ -10,6 +10,7 @@ const AudioPreview := preload("res://src/ui/timeline_audio_preview.gd")
 const Clock := preload("res://src/content/timeline_clock.gd")
 const Layout := preload("res://src/project/screen_layout.gd")
 const Recovery := preload("res://src/map/recovery.gd")
+const Functions := preload("res://src/content/function_decl.gd")
 
 var drafts: RefCounted
 var app
@@ -258,10 +259,19 @@ func render(args: Dictionary, batch: Dictionary) -> Dictionary:
 				if objects.is_empty():
 					return {"error": "未找到该实例。"}
 				var bindings: Array = objects[0].get("functions", [])
-				var index := bindings.find_custom(func(row_): return row_.get("bindingId") == args.get("binding", ""))
-				if index < 0:
-					return {"error": "实例演出需指定有效的 binding。"}
-				body.merge({"instance": args.instance, "bindingId": args.binding, "bindingIndex": index})
+				var id: String = args.get("binding", "")
+				var index := int(args.get("bindingIndex", -1))
+				if id != "":
+					var found := bindings.find_custom(func(binding): return binding.get("bindingId") == id)
+					if args.has("bindingIndex") and found != index:
+						return {"error": "bindingIndex 与绑定 ID 不一致。"}
+					index = found
+				if index < 0 or index >= bindings.size():
+					return {"error": "实例演出需指定有效的 binding 或 bindingIndex。"}
+				var selected: Dictionary = bindings[index]
+				if selected.fn != Functions.fn_code(m, fn) or selected.get("content", "") != cid:
+					return {"error": "选中绑定与请求的功能或内容不一致。"}
+				body.merge({"instance": args.instance, "bindingId": selected.get("bindingId", ""), "bindingIndex": index})
 		"worldFrame":
 			body["camera"] = args.get("camera", {"center": [0, 0], "zoom": 1.0})
 			var overrides := {}

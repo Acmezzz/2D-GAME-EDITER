@@ -109,7 +109,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		call_deferred("_handle_close_request")
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN:
-		MapStore.refresh_external_maps()
+		MapStore.invalidate_read_cache()
 
 func _handle_close_request() -> void:
 	if map_loaded and canvas and canvas.modified_flag:
@@ -364,32 +364,17 @@ func _shortcut_input(event: InputEvent) -> void:
 		_on_save()
 		get_viewport().set_input_as_handled()
 		return
-	if ctrl and k == KEY_Z:
-		# Ctrl+Shift+Z = 重做别名（与 Ctrl+Y 等效，肌肉记忆兼容）
-		if (event as InputEventKey).shift_pressed:
-			if await canvas.redo():
-				_set_status(" 已重做")
-			elif canvas._undo_history_ctrl.refused_external:
-				_set_status(" 该内容文件已被外部修改：未重做（请重开后再改）")
-			else:
-				_set_status(" 没有可重做的操作")
-		else:
-			if await canvas.undo():
-				_set_status(" 已撤销（剩余 %d 步）" % canvas.undo_step_count())
-			elif canvas._undo_history_ctrl.refused_external:
-				_set_status(" 该内容文件已被外部修改：未撤销（请重开后再改）")
-			else:
-				_set_status(" 没有可撤销的操作")
+	if ctrl and k in [KEY_Z, KEY_Y]:
 		get_viewport().set_input_as_handled()
-		return
-	if ctrl and k == KEY_Y:
-		if await canvas.redo():
-			_set_status(" 已重做")
+		var forward := k == KEY_Y or (event as InputEventKey).shift_pressed
+		var verb := "重做" if forward else "撤销"
+		var done: bool = await canvas.redo() if forward else await canvas.undo()
+		if done:
+			_set_status(" 已重做" if forward else " 已撤销（剩余 %d 步）" % canvas.undo_step_count())
 		elif canvas._undo_history_ctrl.refused_external:
-			_set_status(" 该内容文件已被外部修改：未重做（请重开后再改）")
+			_set_status(" 该内容文件已被外部修改：未%s（请重开后再改）" % verb)
 		else:
-			_set_status(" 没有可重做的操作")
-		get_viewport().set_input_as_handled()
+			_set_status(" 没有可%s的操作" % verb)
 		return
 	# 复制 / 剪切 / 粘贴（按 place_kind 分发实体或区域；键盘入口在 app 级——画布收不到键盘）
 	if ctrl and k == KEY_C:

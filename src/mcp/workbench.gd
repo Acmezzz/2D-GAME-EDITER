@@ -69,7 +69,7 @@ static func catalog() -> Array[Dictionary]:
 		_tool("render_preview", "Ask the game's declared renderer for PNG frames and picking regions. Supports mapFrame, screenLayout, timelineFrame, worldFrame and playtestFrame when declared. Sample mapFrame in seconds with times; timelineFrame also accepts its native frames or beats.", {
 			"capability": _enum(["mapFrame", "screenLayout", "timelineFrame", "worldFrame", "playtestFrame"]),
 			"draft": "string", "map": "string", "view": "string", "function": "string", "content": "string",
-			"instance": "string", "binding": "string", "profile": "string", "locale": "string",
+			"instance": "string", "binding": "string", "bindingIndex": "integer", "profile": "string", "locale": "string",
 			"camera": "object", "width": "integer", "height": "integer", "times": "array", "unit": _enum(["seconds", "frames", "beats"])}, ["capability"], true),
 		_tool("preview_asset", "Inspect declared images/atlas cells, entity shapes, animation frames, and project audio length/waveform/PCM clips.", {
 			"asset": "string", "audio": "string", "cell": "array", "frames": "array", "start": "number", "duration": "number"}, [], true),
@@ -96,7 +96,7 @@ static func _operation_schema() -> Dictionary:
 		"content": {"type": "string"}, "view": {"type": "string"}, "group": {"type": "string"}, "slot": {"type": "string"},
 		"name": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"},
 		"projection": _enum(["orthogonal", "isometric", "hexagonal"]), "topology": _enum(["quads", "triangles"]),
-		"objectIndex": {"type": "integer"}, "index": {"type": "integer"}, "world": {"type": "array"},
+		"objectIndex": {"type": "integer"}, "bindingIndex": {"type": "integer"}, "index": {"type": "integer"}, "world": {"type": "array"},
 		"data": {"type": "object", "description": "Patch using the matching document keys returned by query_content. For startup/slot use target; for instance.put use asset, layer, x, y, props and transform."},
 		"cells": {"type": "array", "description": "Each row is {x,y,asset,atlas:[col,row],alt} for tiles or {x,y,type} for collision. Use {x,y,remove:true} to erase."},
 		"section": _enum(Edits.PROJECT_FIELDS.keys()), "value": {"description": "Replace views/viewports with an array or worldLayout/eventLayers with an object."}}}
@@ -135,7 +135,7 @@ func invoke(name: String, args: Dictionary) -> Dictionary:
 	if app.manifest.is_empty() or app.manifest.has("_error"):
 		return {"error": "请先在编辑器中打开游戏工程。"}
 	if name in ["apply_changes", "generate_map", "query_content", "validate", "publish"]:
-		Maps.refresh_external_maps()
+		Maps.invalidate_read_cache()
 	if name == "manage_draft":
 		return drafts.manage(args)
 	var draft: Dictionary = {}

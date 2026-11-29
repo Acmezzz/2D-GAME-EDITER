@@ -136,9 +136,6 @@ static var _ci_key := "__never__"
 static func invalidate_code_map() -> void:
 	_ci_key = "__never__"
 
-static func refresh_external_maps() -> void:
-	invalidate_read_cache()
-
 static func code_index(m: Dictionary) -> Dictionary:
 	var manifest_hash := m.hash()
 	var key := "%s:%s" % [m.get("_maps_dir", ""), manifest_hash]
@@ -177,8 +174,6 @@ static func code_index(m: Dictionary) -> Dictionary:
 static func code_map(m: Dictionary) -> Dictionary:
 	return code_index(m).get("map", {}) as Dictionary
 
-## 签名：图名清单 + 每图 mtime（不 open 文件）。图名清单抓新增/删除/改名，
-## mtime 抓内容改动；同秒内的原地改写由写路径的 invalidate_code_map 兜住。
 ## 每个可读文件的地图码；重复码也保留，以便解析时明确报告冲突。
 static func name_to_code(m: Dictionary) -> Dictionary:
 	return code_index(m).by_name
@@ -202,7 +197,7 @@ static func allocate_code(m: Dictionary, extra_occupied := "") -> String:
 	return code
 
 static func identity_error(m: Dictionary, name: String, data: Dictionary, move_from := "") -> String:
-	refresh_external_maps()
+	invalidate_read_cache()
 	return identity_error_in(code_index(m).by_code, name, data, move_from)
 
 static func identity_error_in(by_code: Dictionary, name: String, data: Dictionary, move_from := "") -> String:
@@ -249,7 +244,6 @@ static func write(m: Dictionary, name: String, data: Dictionary, move_from := ""
 	# 写前校验序列化结果（D11）：坏图（层栈空/瓦片元组错/退役键）不落盘覆盖好文件。
 	if not validate_for_write(data, m) or identity_error(m, name, data, move_from) != "":
 		return false
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	if FileAccess.file_exists(path):
 		rotate_history(path)
 	if not write_text(path, MapFormat.encode(data)):
@@ -272,9 +266,6 @@ static func validate_for_write(data: Dictionary, m: Dictionary) -> bool:
 ## 返回值 = **当前文件的快照此刻确实存在**（`.1`）。保存路径可以忽略（备份失败不拦保存）；
 ## 删除路径必须看它——删掉就没有「当前」可再备份，所以删除前要先确认拿到了这份快照。
 static func rotate_history(path: String) -> bool:
-	return _rotate_history(path)
-
-static func _rotate_history(path: String) -> bool:
 	var dir := path.get_base_dir().path_join(".history")
 	DirAccess.make_dir_recursive_absolute(dir)
 	var base := path.get_file()

@@ -19,30 +19,22 @@ const PoolPrint := preload("res://src/content/declaration_pool.gd")
 static var _cache := {}
 static var _cache_key := ""
 
-static func _key(m: Dictionary) -> String:
-	return PoolPrint.fingerprint(m, "assets")
-
 ## 归一化视图 {id: 声明}，按声明顺序。
 static func all(m: Dictionary) -> Dictionary:
-	var key := _key(m)
+	var key := PoolPrint.fingerprint(m, "assets")
 	if _cache_key == key:
 		return _cache
 	var out := {}
-	for item in _items(m):
-		var src: Dictionary = item
-		var aid := str(src.get("id", ""))
-		if aid == "":
-			continue
-		out[aid] = _normalize(m, aid, src)
+	for item in PoolPrint.items(m.get("assets")):
+		if item.id != "":
+			out[item.id] = _normalize(m, item.id, item.body)
 	_cache = out
 	_cache_key = key
 	return out
 
 ## 单个资产声明；缺失返回空字典。
 static func by_id(m: Dictionary, aid: String) -> Dictionary:
-	var a := all(m)
-	var d = a.get(aid, null)
-	return d if d is Dictionary else {}
+	return all(m).get(aid, {})
 
 ## ---- 编辑期入口：返回**清单原件**（不是归一化副本）----
 ## 图鉴要改 name/functions 并直接写回清单，拿副本改完等于没改。
@@ -90,9 +82,7 @@ static func is_entity(m: Dictionary, aid: String) -> bool:
 ## 按 kind 过滤（kind 为空 = 全部）。
 static func of_kind(m: Dictionary, kind: String) -> Array:
 	var out: Array = []
-	var src := all(m)   # 视图缓存命中也是字典查找，别在循环里重复取
-	for aid in src:
-		var d: Dictionary = src[aid]
+	for d: Dictionary in all(m).values():
 		if kind == "" or str(d.get("kind", "")) == kind:
 			out.append(d)
 	return out
@@ -115,11 +105,10 @@ static func tile_sets_placed(m: Dictionary) -> Array:
 		out.append(d)
 	return out
 
-## 图集型场景（shape=tile）：{id: 声明}，顺序 = 声明序。
+## 图集型场景（shape=tile）的声明数组，保留清单顺序。
 static func tile_sets(m: Dictionary) -> Array:
 	var out: Array = []
-	for aid in all(m):
-		var d: Dictionary = all(m)[aid]
+	for d: Dictionary in all(m).values():
 		if str(d.get("kind", "")) == "scene" and str(d.get("shape", "")) == "tile":
 			out.append(d)
 	return out
@@ -214,25 +203,6 @@ static func mounts(m: Dictionary, aid: String) -> Array:
 		var code := FnDecl.fn_code(m, fids)
 		if fids != "" and code != "":
 			out.append({"id": fids, "code": code})
-	return out
-
-## 把数组或 {id: body} 两种写法统一成声明数组，并按 id 回填（dict 写法 id 在键上）。
-static func _items(m: Dictionary) -> Array:
-	var decl = m.get("assets", null)
-	var out: Array = []
-	if decl is Array:
-		for item in (decl as Array):
-			if item is Dictionary:
-				var d: Dictionary = (item as Dictionary)
-				if str(d.get("id", "")) != "":
-					out.append(d)
-	elif decl is Dictionary:
-		for key in (decl as Dictionary):
-			var body = (decl as Dictionary)[key]
-			if body is Dictionary:
-				var d2: Dictionary = (body as Dictionary).duplicate(true)
-				d2["id"] = str(key)
-				out.append(d2)
 	return out
 
 static func _normalize(m: Dictionary, aid: String, src: Dictionary) -> Dictionary:

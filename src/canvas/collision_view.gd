@@ -16,7 +16,7 @@ var layer: TileMapLayer
 var grid_ref: GridSpace = null   # GridSpace 引用：cell 多边形随投影（等距 = 菱形）
 var canvas_ref   # 宿主编码画布：读 _collision_meta 做类型化分色分形
 var manifest := {}
-var _cell_count := -1   # 清单（declared pool 的颜色来源）
+var _cell_count := -1
 
 ## 声明 color → [填充, 描边]；未声明颜色的类型按 id 稳定取一个柔和色相。
 static func _colors_of(d: Dictionary) -> Array:
@@ -62,6 +62,7 @@ func _draw() -> void:
 			cells = layer.get_used_cells()
 	else:
 		cells = layer.get_used_cells()
+	var colors := {}
 	for c in cells:
 		# 多边形一次算好：裁剪与绘制共用（原先每格算两次）
 		var poly := _cell_poly(c)
@@ -75,10 +76,10 @@ func _draw() -> void:
 		if cm is Dictionary:
 			ctype = str(cm.get("type", "solid"))
 			cshape = str(cm.get("shape", ""))
-		var d: Dictionary = CollisionTypes.decl_of(manifest, ctype)
-		if d.is_empty():
-			d = {"id": ctype, "name": ctype, "shape": cshape}
-		var cols: Array = _colors_of(d)
+		if not colors.has(ctype):
+			var decl := CollisionTypes.decl_of(manifest, ctype)
+			colors[ctype] = _colors_of(decl if not decl.is_empty() else {"id": ctype})
+		var cols: Array = colors[ctype]
 		poly = MapViewData.collision_polygon(poly, cshape)
 		draw_colored_polygon(poly, cols[0])
 		draw_polyline(poly + PackedVector2Array([poly[0]]), cols[1], 1.0)

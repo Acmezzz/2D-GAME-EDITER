@@ -491,6 +491,8 @@ func run():
 			{"id": "button-art", "kind": "scene", "shape": "image", "texture": "button.png"},
 			{"id": "terrain", "kind": "scene", "shape": "tile", "atlas": "terrain.png", "cell": 16},
 			{"id": "terrain-alt", "kind": "scene", "shape": "tile", "atlas": "terrain-alt.png", "cell": 16},
+			{"id": "resize-zone", "kind": "entity", "code": "RZON", "anchor": "bottom_center",
+				"visual": {"mode": "rect"}, "sizeFields": ["w", "h"]},
 			{"id": "free-ramp", "kind": "entity", "code": "RAMP", "visual": {"type": "poly"}},
 			{"id": "door", "kind": "entity", "code": "DOOR", "ports": [{"id":"open","type":"door","x": 5,"y": 4}],
 				"fields": [{"id":"label", "type":"string"}, {"id":"route_cell", "kind":"choice", "source":"cell:"},
@@ -1208,13 +1210,12 @@ func run():
 	var canvas = app.canvas
 	canvas.active_layer = canvas.collision_index()
 	canvas.collision_shape = ""
-	canvas._paint(Vector2i(2, 4))
+	canvas._tool_ops_ctrl._paint_cells([Vector2i(2, 4)])
 	canvas.collision_shape = "r45"
-	canvas._paint(Vector2i(3, 4))
+	canvas._tool_ops_ctrl._paint_cells([Vector2i(3, 4)])
 	canvas.collision_shape = ""
-	canvas._paint(Vector2i(4, 3))
+	canvas._tool_ops_ctrl._paint_cells([Vector2i(4, 3)])
 	canvas._undo_history_ctrl.stroke_end()
-	canvas._paint_pushed = false
 	canvas.active_layer = 0
 	canvas.stamp_asset = "door"
 	canvas._tool_ops_ctrl.place_object(canvas.stamp_asset, canvas.active_layer, canvas.grid.cell_center_px(Vector2i(4, 2)))
@@ -1490,10 +1491,9 @@ func run():
 		"chosen parameter changes the generated room and the editor gives it a fresh identity")
 	app.canvas.active_layer = app.canvas.collision_index()
 	app.canvas.collision_shape = ""
-	app.canvas._paint(Vector2i(5, 3))
-	app.canvas._paint(Vector2i.ZERO)
+	app.canvas._tool_ops_ctrl._paint_cells([Vector2i(5, 3)])
+	app.canvas._tool_ops_ctrl._paint_cells([Vector2i.ZERO])
 	app.canvas._undo_history_ctrl.stroke_end()
-	app.canvas._paint_pushed = false
 	var generated_save: Dictionary = await app._map_file_ctrl.commit_document("保存生成地图")
 	check(generated_save.get("status") == "ok", "save the generated room with an authored landing: " + str(generated_save))
 	var edited_room := Maps.read(manifest, "generated_slope")
@@ -1592,6 +1592,7 @@ func run():
 	await author_visual_style(app, manifest)
 	await author_transformed_terrain(app, manifest)
 	await author_collision_batch(app, manifest)
+	await author_brush_undo(app, manifest)
 	await author_long_timeline(app, manifest)
 	await author_side_view_parallax(app, manifest)
 	await author_signal_room(app, project + "-signal")
@@ -1816,6 +1817,64 @@ func author_collision_batch(app, manifest: Dictionary) -> void:
 		and cvs.layer_tiles[backdrop_index].get_used_cells().size() == 40000,
 		"tile batch redo reapplies the replacement and leaves the locked backdrop intact")
 
+func author_brush_undo(app, manifest: Dictionary) -> void:
+	await app._load_map_file(Maps.path_for(manifest, "collision_batch"))
+	var canvas: EditorCanvas = app.canvas
+	var input = canvas._canvas_input_ctrl
+	var layer: TileMapLayer = canvas.layer_tiles[0]
+	var first := Vector2i(5, 5)
+	var last := Vector2i(10, 5)
+	var to_world := func(cell: Vector2i) -> Vector2:
+		return canvas.to_layer_world(0, canvas.tile_grid_for_layer(0).cell_center_px(cell))
+	var press_event := InputEventMouseButton.new()
+	press_event.button_index = MOUSE_BUTTON_LEFT
+	app._editor_state_ctrl.apply("paint", 0)
+	canvas.paint_asset = "terrain"
+	canvas.paint_cell = Vector2i.ZERO
+	canvas.tile_alt = 0
+	canvas.brush_size = 1
+	check(layer.get_cell_source_id(first) == -1, "the brush fixture starts empty")
+	input._on_left_press(to_world.call(first), press_event)
+	var start := canvas.tile_rev
+	input._paint_path(to_world.call(last))
+	check(canvas.tile_rev == start + 1 and layer.get_cell_source_id(Vector2i(8, 5)) != -1,
+		"one pointer event fills the path and emits one layer change")
+	check(await canvas.undo() and canvas.gesture == EditorCanvas.Gesture.NONE and layer.get_cell_source_id(first) == -1,
+		"undo ends the held button gesture and restores the entire brush stroke")
+	press_event.pressed = false
+	canvas._input(press_event)
+	check(await canvas.redo() and layer.get_cell_source_id(last) != -1,
+		"releasing the original button does not overwrite the undone stroke")
+	app._editor_state_ctrl.set_brush("object")
+	var zone: EntityNode = canvas._tool_ops_ctrl.place_object("resize-zone", 0, to_world.call(first))
+	check(zone != null, "place a configurable rectangle using the fixture manifest")
+	if zone == null:
+		return
+	zone.props.erase("w")
+	zone.rotate_90()
+	zone.scale_step(0.5)
+	var original_quad := zone.quad()
+	zone.set_sort_anchor(Vector2(11, 7))
+	check(zone.quad() == original_quad, "changing the sort point leaves rotated, scaled rectangles in place")
+	zone.refresh_visual()
+	var before := zone.props.duplicate()
+	var start_handle: Vector2 = canvas._selection_ops_ctrl.resize_handle(zone).get_center()
+	var grow_by := Vector2(0.5, -1.0) * Vector2(canvas.grid.tile) * Vector2(2, 3)
+	var finish_handle := start_handle + canvas.layer_xform(0).basis_xform(zone.rect_transform().basis_xform(grow_by))
+	input._on_object_layer_press(start_handle, press_event)
+	canvas._move_resize_preview(finish_handle)
+	check(zone.props.get("w") == 3 and zone.props.get("h") == 5
+		and canvas._selection_ops_ctrl.resize_handle(zone).get_center().is_equal_approx(finish_handle),
+		"the transformed handle follows the pointer when both dimensions change")
+	check(canvas.cancel_preview_gesture() and zone.props == before,
+		"cancelling a size drag preserves absent fields")
+	input._on_object_layer_press(start_handle, press_event)
+	canvas._move_resize_preview(finish_handle)
+	canvas._finish_entity_resize()
+	canvas.end_gesture()
+	check(zone.props.has("w") and await canvas.undo() and zone.props == before,
+		"undoing a size drag restores the original instance properties")
+
 func author_transformed_terrain(app, manifest: Dictionary) -> void:
 	await app._load_map_file(Maps.path_for(manifest, "platform"))
 	var canvas: EditorCanvas = app.canvas
@@ -2037,14 +2096,12 @@ func author_rule_grids(app, manifest: Dictionary) -> void:
 			var point: Vector2 = canvas.grid.cell_center_px(Vector2i(cell[0], cell[1]))
 			canvas._apply_tool(canvas.to_layer_world(canvas.active_layer, point))
 		canvas._undo_history_ctrl.stroke_end()
-		canvas._paint_pushed = false
 		canvas.active_layer = canvas.collision_index()
 		canvas.collision_shape = ""
 		canvas.collision_type = "solid"
 		var blocked: Array = sample[5]
 		canvas._apply_tool(canvas.grid.cell_center_px(Vector2i(blocked[0], blocked[1])))
 		canvas._undo_history_ctrl.stroke_end()
-		canvas._paint_pushed = false
 		canvas._drag_spawn_to(sample[6])
 		canvas.active_layer = 0
 		canvas.place_kind = "object"
@@ -2171,7 +2228,6 @@ func author_multilevel_grid(app, manifest: Dictionary) -> void:
 	for cell in [Vector2i(1, 4), Vector2i(2, 4)]:
 		cvs._apply_tool(cvs.to_layer_world(1, cvs.tile_grid_for_layer(1).cell_center_px(cell)))
 	cvs._undo_history_ctrl.stroke_end()
-	cvs._paint_pushed = false
 	author_layer_region_edits(cvs)
 	cvs._region_sel = Rect2i()
 	cvs._region_layer = ""
@@ -2279,7 +2335,6 @@ func extend_upper_floor(app, path: String, layer_id: String) -> bool:
 	cvs.paint_cell = Vector2i.ZERO
 	cvs._apply_tool(cvs.to_layer_world(1, cvs.tile_grid_for_layer(1).cell_center_px(new_cell)))
 	cvs._undo_history_ctrl.stroke_end()
-	cvs._paint_pushed = false
 	var point: Vector2 = cvs.to_layer_world(1, cvs.tile_grid_for_layer(1).cell_center_px(new_cell))
 	cvs._region_ops_ctrl.select_region(point, point)
 	GraphEditor.open(app)
@@ -2439,6 +2494,11 @@ func author_world_region_move(app, manifest: Dictionary) -> void:
 	input._on_left_press(lower_px, mouse)
 	input._on_left_release(lower_px + step * 2)
 	check(cvs.extract() == initial, "a blocked cross-layer move writes none of its members")
+	cvs.set_layer_hidden(cvs.collision_index(), true)
+	check(cvs._world_region_move.copy(false, true)
+		and not cvs._region_clip.groups.any(func(group): return group.root)
+		and not cvs._region_clip.has("spawn"), "a hidden collision layer contributes neither tiles nor spawn")
+	cvs.set_layer_hidden(cvs.collision_index(), false)
 	app._copy()
 	check(cvs._region_clip.get("world", false), "copy captures the entire world selection")
 	check(not cvs._region_clip.has("graph") and not cvs._region_clip.has("spawn"), "ordinary copy leaves graph and spawn opt-in")

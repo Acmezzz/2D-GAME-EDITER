@@ -238,97 +238,82 @@ func _finish_entity_drag() -> void:
 	cvs._hint("已移动 %d 个实例（Ctrl+Z 撤销）" % targets.size())
 
 
-## —— 实例尺寸把手（R-04）：选中 sizeFields 实例右下角把手，拖动 = 改 props w/h（格数） ——
-## 预览期直接写 props（display_size 实时反映），收尾恢复原值压一个撤销步再写终值。
+var _resize_node: EntityNode
+var _resize_original := {}
 
-## 把手命中：仅带 sizeFields 的选中实例有把手（触发区/事件区这类自定尺寸实例）。
-## 把手画在世界空间（层变换已作用），命中也在世界空间比（E02）。
-func _resize_handle_hit(pos: Vector2) -> bool:
-	var n = cvs.selected_entity
-	if n == null or not is_instance_valid(n) or cvs.place_kind != "object":
-		return false
-	var sf = (n.decl as Dictionary).get("sizeFields", null)
-	if not (sf is Array) or (sf as Array).size() < 2:
-		return false
-	var li: int = cvs._layer_index_of((n as EntityNode).layer_id)
-	var r: Rect2 = (n as EntityNode).rect()
-	if li >= 0:
-		r = cvs.layer_xform(li) * r
-	var side = cvs.grid.cell_max() * 0.6
-	return Rect2(r.end - Vector2.ONE * side * 0.5, Vector2.ONE * side).has_point(pos)
+## Keep the anchor fixed. For a bottom anchor, grab the upper edge instead.
+func _resize_direction(n: EntityNode) -> Vector2:
+	var unit := n.anchor_unit()
+	return Vector2(1.0 - unit.x, -1.0 if unit.y == 1.0 else 1.0 - unit.y)
 
-## 起手：记录目标与原始 w/h（键名从 decl.sizeFields 取）
-func _begin_entity_resize(n: EntityNode) -> void:
-	var sf: Array = (n.decl as Dictionary).get("sizeFields", [])
-	if sf.size() < 2:
-		return
-	if cvs.is_layer_locked(cvs._layer_index_of(n.layer_id)):
+func resize_handle(n: EntityNode) -> Rect2:
+	if not is_instance_valid(n) or cvs.place_kind != "object" or cvs._is_grid_layer(cvs.active_layer):
+		return Rect2()
+	var frame := n.rect_transform()
+	if n.size_fields().is_empty() or is_zero_approx(frame.determinant()):
+		return Rect2()
+	var local := frame * (_resize_direction(n) * n.display_size())
+	var center: Vector2 = cvs.to_layer_world(cvs._layer_index_of(n.layer_id), local)
+	var side := Vector2.ONE * (8.0 / float(cvs.zoom))
+	return Rect2(center - side * 0.5, side)
+
+func _begin_entity_resize(n: EntityNode, pos: Vector2) -> void:
+	var li: int = cvs._layer_index_of(n.layer_id)
+	if cvs.is_layer_locked(li):
 		cvs._hint("实例所在图层已锁定：解锁后再调整尺寸")
 		return
-	cvs._resize_node = n
-	cvs._resize_orig = {
+	var sf := n.size_fields()
+	var inverse: Transform2D = (cvs.layer_xform(li) * n.rect_transform()).affine_inverse()
+	_resize_node = n
+	_resize_original = {
 		"wf": str(sf[0]), "hf": str(sf[1]),
-		"w": int(n.props.get(str(sf[0]), 1)), "h": int(n.props.get(str(sf[1]), 1)),
+		"inverse": inverse, "grab": inverse * pos, "direction": _resize_direction(n),
+		"size": n.display_size(), "props": n.props,
 	}
-	cvs._resize_origin = (n as EntityNode).rect().position
-	cvs._resize_moved = false
 	cvs.begin_gesture(cvs.Gesture.ENTITY_RESIZE, MOUSE_BUTTON_LEFT)
 
-## 拖动预览：props w/h = 鼠标相对 rect 左上角的格数（≥1）；变化才写，回到原值 = 零副作用。
-## 世界鼠标 → 实例所在层局部（E02），与起手快照同一空间。
 func _move_resize_preview(pos: Vector2) -> void:
-	if cvs._resize_node == null or not is_instance_valid(cvs._resize_node):
-		cvs._resize_node = null
+	var n := _resize_node
+	if not is_instance_valid(n):
 		return
-	var n := cvs._resize_node as EntityNode
-	var li: int = cvs._layer_index_of(n.layer_id)
-	var lp: Vector2 = pos if li < 0 else cvs.to_layer_local(li, pos)
 	var cell := Vector2(cvs.grid.tile)
-	var o: Vector2 = cvs._resize_origin
-	var nw := maxi(1, roundi(maxf((lp.x - o.x) / maxf(cell.x, 1.0), 0.5)))
-	var nh := maxi(1, roundi(maxf((lp.y - o.y) / maxf(cell.y, 1.0), 0.5)))
-	var orig: Dictionary = cvs._resize_orig
-	if nw == int(orig.w) and nh == int(orig.h):
-		# 拖回起点（E10）：必须把 props 写回原值，否则停留时显示的是上一次预览尺寸，
-		# 收尾也会把那个旧预览值当终值提交。
-		n.props[str(orig.wf)] = int(orig.w)
-		n.props[str(orig.hf)] = int(orig.h)
-		cvs._resize_moved = false
-		n.refresh_visual()
-		cvs.queue_redraw()
+	var orig := _resize_original
+	var local: Vector2 = orig.inverse * pos - orig.grab
+	var size := Vector2i(((Vector2(orig.size) + local / Vector2(orig.direction)) / cell).round()).max(Vector2i.ONE)
+	var pixels := Vector2(size) * cell
+	if n.display_size() == pixels:
 		return
-	n.props[str(orig.wf)] = nw
-	n.props[str(orig.hf)] = nh
-	cvs._resize_moved = true
+	n.props = orig.props if pixels == orig.size else orig.props.merged({orig.wf: size.x, orig.hf: size.y}, true)
 	n.refresh_visual()
 	cvs.queue_redraw()
 
+func _cancel_entity_resize() -> void:
+	if is_instance_valid(_resize_node) and not is_same(_resize_node.props, _resize_original.props):
+		_resize_node.props = _resize_original.props
+		_resize_node.refresh_visual()
+	_resize_node = null
+	_resize_original = {}
+
 ## 收尾：动过才压撤销+置脏（恢复原值→压撤销→写回终值 = 一个撤销步）
 func _finish_entity_resize() -> void:
-	var n = cvs._resize_node
-	cvs._resize_node = null
-	if n == null or not is_instance_valid(n):
+	var n := _resize_node
+	var orig := _resize_original
+	_resize_node = null
+	_resize_original = {}
+	if not is_instance_valid(n) or is_same(n.props, orig.props):
 		return
-	if not cvs._resize_moved:
-		return  # 未动：props 仍是原值，零副作用
-	var orig: Dictionary = cvs._resize_orig
-	var fw := int(n.props.get(str(orig.wf), 1))
-	var fh := int(n.props.get(str(orig.hf), 1))
+	var final := n.props
 	# 恢复原值 → 记录差量 → 重写终值（与 _finish_entity_drag 同一纪律）
-	n.props[str(orig.wf)] = int(orig.w)
-	n.props[str(orig.hf)] = int(orig.h)
-	n.refresh_visual()
+	n.props = orig.props
 	var pre: Dictionary = cvs._undo_history_ctrl.inst_rows([n])
 	var via_delta := bool(pre.get("ok", false))
 	if not via_delta:
 		cvs.push_undo()
-	n.props[str(orig.wf)] = fw
-	n.props[str(orig.hf)] = fh
-	n.refresh_visual()
+	n.props = final
 	if via_delta:
 		cvs._undo_history_ctrl.inst_commit(pre.get("rows", {}))
 	cvs._mark_ents()
-	cvs._hint("实例尺寸 %dx%d（Ctrl+Z 撤销）" % [fw, fh])
+	cvs._hint("实例尺寸 %dx%d（Ctrl+Z 撤销）" % [final[orig.wf], final[orig.hf]])
 	cvs.queue_redraw()
 
 

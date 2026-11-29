@@ -17,6 +17,7 @@ var published_contents := {}
 
 ## 清空历史（换图/载图/草稿恢复时调用）：旧图的条目不能留到新图上。
 func clear_history() -> void:
+	_stroke_cells.clear()
 	undo_stack.clear()
 	redo_stack.clear()
 	published_contents.clear()
@@ -79,15 +80,14 @@ func _restore_history(forward: bool) -> bool:
 	refused_external = false
 	if cvs.doc_busy or _restoring or not is_instance_valid(cvs.map_root):
 		return false
-	if not forward and _stroke_open:
-		stroke_end()
+	# End the mouse gesture too: otherwise motion after undo can paint again.
+	if cvs.gesture == cvs.Gesture.PAINT or cvs.gesture == cvs.Gesture.ERASE:
+		cvs.end_gesture()
 	var source := redo_stack if forward else undo_stack
 	var target := undo_stack if forward else redo_stack
 	if source.is_empty():
 		return false
-	# 撤销前先归位拖拽预览，避免松手后再写回旧候选。
-	if not forward:
-		cvs.cancel_preview_gesture()
+	cvs.cancel_preview_gesture()
 	_restoring = true
 	var entry = source.pop_back()
 	var mirror = entry if _is_patch(entry) else _mirror_snapshot(entry)
@@ -135,34 +135,27 @@ func _apply_entry(entry, forward: bool) -> bool:
 
 
 ## 每格只记录一次初值，松手时生成撤销差量。
-var _stroke_open := false
 var _stroke_cells := {}
-
-func stroke_begin() -> void:
-	_stroke_open = true
-	_stroke_cells.clear()
-	redo_stack.clear()
 
 func stroke_touch_tile(lid: String, c: Vector2i) -> void:
 	var key := [lid, c]
-	if _stroke_open and not _stroke_cells.has(key):
+	if not _stroke_cells.has(key):
 		_stroke_cells[key] = {"kind": "tile", "layer": lid,
 			"cell": [c.x, c.y], "before": CanvasSnapshot.tile_row(cvs, lid, _tile_layer(lid), c)}
 
 func stroke_touch_collision(c: Vector2i) -> void:
-	if _stroke_open and not _stroke_cells.has(c):
+	if not _stroke_cells.has(c):
 		_stroke_cells[c] = {"kind": "collision", "layer": "",
 			"cell": [c.x, c.y], "before": _collision_state(c)}
 
 func stroke_end() -> void:
-	if not _stroke_open:
-		return
-	_stroke_open = false
-	var cells := _stroke_cells.values()
-	for row: Dictionary in cells:
+	var cells := []
+	for row: Dictionary in _stroke_cells.values():
 		var c := Vector2i(int(row.cell[0]), int(row.cell[1]))
 		row["after"] = CanvasSnapshot.tile_row(cvs, row.layer, _tile_layer(row.layer), c) if row.kind == "tile" \
 			else _collision_state(c)
+		if row.before != row.after:
+			cells.append(row)
 	if not cells.is_empty():
 		_push_entry({"kind": "delta", "cells": cells})
 	_stroke_cells.clear()
