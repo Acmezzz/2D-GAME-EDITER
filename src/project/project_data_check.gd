@@ -43,7 +43,7 @@ static func check(m: Dictionary, args := {}) -> Dictionary:
 			if problem != "":
 				issues.append({"severity": "error", "path": "maps." + code + "." + ref.path, "message": problem, "reference": ref})
 	if not args.has("map"):
-		for issue in Screens.view_reference_issues(m, "", read_content):
+		for issue in Screens.view_reference_issues(m, [], read_content):
 			issues.append(issue.merged({"severity": "error"}))
 		for name in index.unreadable:
 			var path := Maps.path_for(m, name)

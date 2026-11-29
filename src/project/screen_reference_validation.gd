@@ -12,12 +12,12 @@ const ReferenceIndex := preload("res://src/project/reference_index.gd")
 const SpatialCheck := preload("res://src/project/spatial_reference_check.gd")
 const ScreenLayout := preload("res://src/project/screen_layout.gd")
 
-static func view_reference_issues(manifest: Dictionary, view_id := "", read_content := Callable()) -> Array:
+static func view_reference_issues(manifest: Dictionary, view_ids: Array = [], read_content := Callable()) -> Array:
 	var out := []
 	var contents := {}
 	var map_index := {}
 	for ref in ReferenceIndex.view_content_refs(manifest):
-		if view_id != "" and ref.view != view_id:
+		if not view_ids.is_empty() and ref.view not in view_ids:
 			continue
 		var key := [ref.fn, ref.cid]
 		if ref.has("domains"):
@@ -37,16 +37,16 @@ static func view_reference_issues(manifest: Dictionary, view_id := "", read_cont
 			out.append(_view_issue(ref, "内容目标无法读取：%s/%s" % [ref.fn, ref.cid]))
 	var images := ScreenLayout.image_assets(manifest)
 	for ref in ReferenceIndex.view_image_refs(manifest):
-		if (view_id == "" or ref.view == view_id) and not images.has(ref.asset):
+		if (view_ids.is_empty() or ref.view in view_ids) and not images.has(ref.asset):
 			out.append(_view_issue(ref, "图片资产无法解析：%s" % ref.asset))
 	var views := ReferenceIndex.view_ids(manifest)
 	for ref in ReferenceIndex.view_transition_refs(manifest):
-		if (view_id == "" or ref.view == view_id) and not views.has(ref.target.view):
+		if (view_ids.is_empty() or ref.view in view_ids) and not views.has(ref.target.view):
 			out.append(_view_issue(ref, "屏幕目标不存在：" + ref.target.view))
 	var assets := AssetDecl.all(manifest)
 	var map_targets := {}
 	for ref in ReferenceIndex.view_map_refs(manifest):
-		if view_id != "" and ref.view != view_id:
+		if not view_ids.is_empty() and ref.view not in view_ids:
 			continue
 		if ref.has("domains"):
 			if not StartupTargets.destination_available(manifest, ref.domains, ref.target, {}, read_content):
@@ -57,7 +57,7 @@ static func view_reference_issues(manifest: Dictionary, view_id := "", read_cont
 		if ReferenceIndex.resolve_map_code(map_index, ref.target.map).status != "ok":
 			out.append(_view_issue(ref, "地图目标不可用：" + ref.target.map))
 	for ref in ReferenceIndex.view_module_refs(manifest):
-		if view_id != "" and ref.view != view_id:
+		if not view_ids.is_empty() and ref.view not in view_ids:
 			continue
 		var valid := true
 		var label := ""
@@ -136,7 +136,7 @@ static func _module_target_problem(manifest: Dictionary, ref: Dictionary,
 	return str(problem.get("message", ""))
 
 static func _view_issue(ref: Dictionary, message: String) -> Dictionary:
-	return {"path": ref.path, "message": message}
+	return {"view": ref.view, "path": ref.path, "message": message}
 
 static func _flow_target_message(value: Variant) -> String:
 	return "流程目标不可用：" + JSON.stringify(value)

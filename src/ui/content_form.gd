@@ -258,6 +258,7 @@ func _undeclared_block(fields: Array, cond_fields: Array, cur: Dictionary) -> Co
 func _build_field_row(i: int, fn_id: String, fd: Dictionary, cur: Dictionary, siblings: Array, target: Dictionary) -> Control:
 	var fid := str(fd.get("id", ""))
 	var key := str(fd.get("code", ""))
+	var changes_scope := RefFields.scopes_other_fields(fid, siblings)
 	var val = cur.get(key, fd.get("default", FieldWidgets.default_for(fd)))
 	var label := str(fd.get("name", fid))
 	# R13：配对地图字段的现值注入 _mapKey——功能/条件字段的实例引用与摆放物引用同一语义
@@ -282,6 +283,8 @@ func _build_field_row(i: int, fn_id: String, fd: Dictionary, cur: Dictionary, si
 			cur[key] = expected.value
 		if not had_content and i < _current_fns().size():
 			target.binding = _current_fns()[i]
+		if changes_scope:
+			_refresh_reference_scope.call_deferred(i, target)
 		return true
 	var apply := func(v) -> bool:
 		return set_value.call(v, func(values: Dictionary):
@@ -320,6 +323,10 @@ func _form_binding_matches(i: int, target: Dictionary) -> bool:
 		return false
 	var rows := _current_fns()
 	return i >= 0 and i < rows.size() and is_same(rows[i], target.binding)
+
+func _refresh_reference_scope(i: int, target: Dictionary) -> void:
+	if _selected_fn == i and _form_binding_matches(i, target) and commit():
+		host.reload_content_form()
 
 ## E1：为一个实例引用字段开画布选点（宿主 = app，会话管理与确认条都在那边）。
 ## 确认回调只写字段值；字段写盘走与手选下拉同一条 _set_field。

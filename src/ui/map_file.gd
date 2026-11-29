@@ -991,11 +991,7 @@ func _save_document() -> String:
 			return "地图名不合法"
 		data.meta.name = name
 		MapStore.ensure_code(app.manifest, data)
-		var problem := MapStore.identity_error(app.manifest, name, data)
-		if problem != "":
-			app._set_status(" 保存中止：" + problem)
-			return problem
-		problem = SpatialCheck.blocked_removals(app.manifest, saved_map, data, rows)
+		var problem := SpatialCheck.blocked_removals(app.manifest, saved_map, data, rows)
 		if problem != "":
 			write_draft_now()
 			app._set_status(" 先重接或断开引用：" + problem)
@@ -1010,10 +1006,6 @@ func _save_document() -> String:
 	var guard := document_guard()
 	var observed := {}
 	if write_map:
-		var problem := MapStore.write_error(app.manifest, data)
-		if problem != "":
-			app._set_status(" 保存中止：" + problem)
-			return problem
 		observed = await _confirm_map_write(path, guard)
 		if observed.is_empty():
 			return "地图保存失败或取消"
@@ -1028,12 +1020,19 @@ func _save_document() -> String:
 		return prep.error
 	var plan: Dictionary = prep.plan
 	DocumentCommit.recover_log(plan)
-	var checked := DocumentCommit.preflight(plan)
-	if checked.has("error"):
-		app._set_status(checked.error)
-		return checked.error
-	if bool(app.manifest.get("_codes_issued", false)) and not await app._save_manifest_file_async(guard):
-		return "清单保存失败或取消"
+	if bool(app.manifest.get("_codes_issued", false)):
+		var checked := DocumentCommit.preflight(plan)
+		if checked.has("error"):
+			app._set_status(checked.error)
+			return checked.error
+		# 清单要先单独写入时，先排除已经存在的冲突；地图实际写入前仍会重新检查。
+		if write_map:
+			var problem := MapStore.identity_error(app.manifest, name, data)
+			if problem != "":
+				app._set_status(" 保存中止：" + problem)
+				return problem
+		if not await app._save_manifest_file_async(guard):
+			return "清单保存失败或取消"
 	var result := DocumentCommit.apply(plan)
 	if result.error != "":
 		app._set_status("保存失败：" + result.error)

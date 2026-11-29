@@ -34,10 +34,10 @@ func test_screen_module_declared_references() -> void:
 	eq(Usage.view_inbound_refs(manifest, "next", []).refs,
 		["menu · " + prefix + "screen"], "nested declared default is a live reference")
 	eq(Usage.view_inbound_refs(manifest, "menu", []).refs, [], "self-reference does not block removing a view")
-	var issues := ScreenReferences.view_reference_issues(manifest, "menu")
+	var issues := ScreenReferences.view_reference_issues(manifest, ["menu"])
 	eq(issues.map(func(issue): return issue.path), [prefix + "flow[0]", prefix + "flow[1]"],
 		"an entity asset does not need to meet the layout image rules")
-	eq(ScreenReferences.view_reference_issues(manifest, "next"), [], "saving one screen does not validate unrelated screens")
+	eq(ScreenReferences.view_reference_issues(manifest, ["next"]), [], "saving one screen does not validate unrelated screens")
 	manifest.assets.clear()
 	manifest.views.pop_back()
 	var broken := ScreenReferences.view_reference_issues(manifest)

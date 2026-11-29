@@ -237,8 +237,10 @@ static func add_reference_button(app, row: Control, decl: Dictionary, pair: Call
 			app._set_status("请先选择此记录的配对地图。")
 			return
 		var scoped := decl.merged({"_mapKey": effective, "_pickLayer": scope[1]}, true)
+		var row_ref: WeakRef = weakref(row)
 		var save := func(value) -> bool:
-			if not is_instance_valid(row) or not row.is_inside_tree() or row.is_queued_for_deletion() or selected_scope.call() != scope:
+			var owner := row_ref.get_ref() as Control
+			if owner == null or not owner.is_inside_tree() or owner.is_queued_for_deletion() or selected_scope.call() != scope:
 				return false
 			# A temporary map resolves a local reference; it is not part of the authored value.
 			if key.is_empty() and not context.is_empty() and value is Dictionary:

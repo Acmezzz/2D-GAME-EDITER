@@ -31,7 +31,9 @@ static func open(app, view_id := "", jump := {}) -> void:
 	var window: WeakRef = weakref(pop)
 	var body: VBoxContainer = shell.body
 	var list := OptionButton.new()
+	list.name = "ReferenceViewList"
 	var id := LineEdit.new()
+	id.name = "ReferenceViewId"
 	var image_path := LineEdit.new()
 	image_path.placeholder_text = "项目内图片路径，例如 art/controls.png"
 	var preview := Preview.new()
@@ -181,17 +183,22 @@ static func open(app, view_id := "", jump := {}) -> void:
 			row = state.draft
 			row["view_id"] = id.text.strip_edges()
 		var path := image_path.text.strip_edges()
-		if path.is_empty():
-			row.erase("image")
-		else:
-			row["image"] = path
-		if preview.hotspots.is_empty():
-			row.erase("hotspots")
-		else:
-			row["hotspots"] = preview.hotspots.duplicate(true)
+		if path != str(row.get("image", "")):
+			if path.is_empty():
+				row.erase("image")
+			else:
+				row["image"] = path
+		if preview.hotspots != row.get("hotspots", []):
+			if preview.hotspots.is_empty():
+				row.erase("hotspots")
+			else:
+				row["hotspots"] = preview.hotspots.duplicate(true)
 		if state.has_layout:
-			state.layout["elements"] = preview.elements
+			if not preview.elements.is_empty() or state.layout.has("elements"):
+				state.layout["elements"] = preview.elements
 			row["layout"] = state.layout.duplicate(true)
+	var has_new_view := func() -> bool:
+		return not state.draft.is_empty() and state.draft != {"view_id": ""}
 	var duplicate_view := Kit.button("复制视图…", Callable(), "ghost")
 	var delete_view := Kit.button("删除视图…", Callable(), "ghost")
 	var play_view := Kit.button("试玩已保存视图", Callable(), "ghost")
@@ -305,7 +312,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 	duplicate_view.pressed.connect(func():
 		if state.saving:
 			return
-		if not state.draft.is_empty() and state.draft != {"view_id": ""}:
+		if has_new_view.call():
 			notice.text = "已有未保存的新视图；请先保存或取消后再复制。"
 			return
 		stash.call()
@@ -320,6 +327,12 @@ static func open(app, view_id := "", jump := {}) -> void:
 		if state.saving or not current.call():
 			return
 		var at: int = state.row
+		var pending: bool = has_new_view.call()
+		for index in rows.size():
+			pending = pending or (index != at and rows[index] != baseline[index])
+		if pending:
+			notice.text = "请先保存其他视图的修改，再删除此视图。"
+			return
 		var key: String = rows[at].view_id
 		var block_reason := func() -> String:
 			var staged: Array = app.project_shell.content_editor.staged_rows_current_doc()
@@ -424,19 +437,23 @@ static func open(app, view_id := "", jump := {}) -> void:
 		stash.call()
 		var view: Dictionary = (rows[state.row] if state.row >= 0 else state.draft).duplicate(true)
 		var updated: Array = (baseline if draft_only else rows).duplicate(true)
-		if state.row < 0:
-			if key == "" or updated.any(func(row): return row.view_id == key):
+		if state.row >= 0:
+			updated[state.row] = view
+		if state.row < 0 or (not draft_only and has_new_view.call()):
+			var draft_id: String = state.draft.view_id
+			if draft_id == "" or updated.any(func(row): return row.view_id == draft_id):
+				list.select(rows.size())
+				show_row.call(-1)
 				notice.text = "视图 ID 必须非空且唯一。"
 				return {}
-			updated.append(view)
-		else:
-			updated[state.row] = view
+			updated.append(state.draft.duplicate(true))
+		var changed := [key] if draft_only else []
 		if not draft_only:
 			for index in updated.size():
 				var row: Dictionary = updated[index]
-				var prior: int = baseline.find_custom(func(item): return item.view_id == row.view_id)
-				if prior >= 0 and row == baseline[prior]:
+				if index < baseline.size() and row == baseline[index]:
 					continue
+				changed.append(row.view_id)
 				var picture := _reference_picture(str(source.get("_dir", "")), row.get("image", ""))
 				if picture.has("error"):
 					list.select(index)
@@ -449,10 +466,15 @@ static func open(app, view_id := "", jump := {}) -> void:
 		if not errors.is_empty():
 			notice.text = "%s：%s" % [errors[0].path, errors[0].message]
 			return {}
-		var problems := ScreenReferences.view_reference_issues(candidate, key)
-		if not problems.is_empty():
-			notice.text = "%s：%s" % [problems[0].path, problems[0].message]
-			return {}
+		if not changed.is_empty():
+			var problems := ScreenReferences.view_reference_issues(candidate, changed)
+			if not problems.is_empty():
+				var problem: Dictionary = problems[0]
+				var index := rows.find_custom(func(row): return row.view_id == problem.view)
+				list.select(index if index >= 0 else rows.size())
+				show_row.call(index)
+				notice.text = "%s：%s" % [problem.path, problem.message]
+				return {}
 		return {"manifest": candidate, "view": view}
 	play_draft.pressed.connect(func():
 		if state.saving or not current.call():

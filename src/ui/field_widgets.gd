@@ -289,7 +289,12 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			var pending := {"v": []}
 			for axis in dims:
 				(pending.v as Array).append(float(vv[axis]))
-			var commit_v := _value_commit(func(): return pending.v.duplicate(), pending.v.duplicate(), on_set)
+			var flushes: Array[Callable] = []
+			var read_vector := func() -> Array:
+				for flush in flushes:
+					flush.call()
+				return pending.v.duplicate()
+			var commit_v := _value_commit(read_vector, pending.v.duplicate(), on_set)
 			for axis in dims:
 				var sp := SpinBox.new()
 				sp.step = maxf(float(decl.get("step", 0.1)), 0.000001)
@@ -301,9 +306,10 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 				var ai := axis
 				sp.value_changed.connect(func(n: float):
 					pending.v[ai] = n)
-				sp.get_line_edit().focus_exited.connect(func(): commit_v.call())
+				flushes.append(spin_text_flush(sp))
+				bind_spin_commit(sp, commit_v)
 				h.add_child(sp)
-			return {"ctl": h, "commit": commit_v, "pick_values": func(): return pending.v.duplicate()}
+			return {"ctl": h, "commit": commit_v, "pick_values": read_vector}
 		"range":
 			# 数字之外的值（空串占位除外）只读展示——commit() 不能把它悄悄写成 min
 			if not (value is int or value is float):
@@ -329,18 +335,15 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			num.max_value = hi
 			num.step = step
 			num.value = sl.value
-			var pending2 := {"v": sl.value}
-			sl.value_changed.connect(func(n: float):
-				pending2.v = n
-				num.value = n)
-			num.value_changed.connect(func(n: float):
-				pending2.v = n
-				sl.value = n)
-			# 拖完滑杆/输入框失焦即提交，与 int/float 同一口径；未改动不提交（A2）
-			var commit2 := _value_commit(func(): return pending2.v, sl.value, on_set)
+			sl.value_changed.connect(func(n: float): num.value = n)
+			num.value_changed.connect(func(n: float): sl.value = n)
+			var flush_range := spin_text_flush(num)
+			var read_range := func() -> float:
+				flush_range.call()
+				return sl.value
+			var commit2 := _value_commit(read_range, sl.value, on_set)
 			sl.drag_ended.connect(func(_c: bool): commit2.call())
-			num.get_line_edit().focus_exited.connect(func(): commit2.call())
-			num.get_line_edit().text_submitted.connect(func(_t: String): commit2.call())
+			bind_spin_commit(num, commit2)
 			box.add_child(sl)
 			box.add_child(num)
 			return {"ctl": box, "commit": commit2}
@@ -718,10 +721,27 @@ static func _build_record(decl: Dictionary, value, on_set: Callable,
 	panel.add_theme_stylebox_override("panel", Th.box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.16), Th.R_INNER, 6, 4))
 	var box := Kit.vbox(4)
 	panel.add_child(box)
-	var commits: Array = []
 	value = value.duplicate(true)
 	var commit := _value_commit(func(): return value.duplicate(true), value.duplicate(true), on_set)
 	var fields_arr: Array = decl.get("fields", []) if decl.get("fields", null) is Array else []
+	_render_record(box, fields_arr, value, commit, option_resolver, key_mode, frame_pick)
+	return {"ctl": panel, "commit": func(): return _commit_record_fields(box) and bool(commit.call())}
+
+static func _commit_record_fields(box: Control) -> bool:
+	for row in box.get_children():
+		var commit: Callable = row.get_meta("field_commit", Callable())
+		if commit.is_valid() and commit.call() == false:
+			return false
+	return true
+
+static func _render_record(box: Control, fields_arr: Array, value: Dictionary, commit: Callable,
+		option_resolver: Callable, key_mode: String, frame_pick: Callable) -> void:
+	if not is_instance_valid(box) or not _commit_record_fields(box):
+		return
+	for row in box.get_children():
+		box.remove_child(row)
+		row.queue_free()
+	var refresh := _render_record.bind(box, fields_arr, value, commit, option_resolver, key_mode, frame_pick)
 	for sub in fields_arr:
 		if not (sub is Dictionary):
 			continue
@@ -738,19 +758,15 @@ static func _build_record(decl: Dictionary, value, on_set: Callable,
 			value[sub_key] = v2
 			return commit.call()
 		var built := build(d2, sub_val, set_value, option_resolver, key_mode, frame_pick)
+		if built.ctl is OptionButton and RefFields.scopes_other_fields(str(sd.get("id", "")), fields_arr):
+			# The first handler has already committed the new map. Replace its dependent controls before any pick can start.
+			built.ctl.item_selected.connect(func(_index: int): refresh.call())
 		var row := Kit.field_row(str(sd.get("name", sub_key)), built.ctl, 96)
+		row.set_meta("field_commit", built.commit)
 		box.add_child(row)
 		if frame_pick.is_valid() and wants_frame_pick(sd) and frame_value_available(sd, built):
 			var pair := func() -> Array[String]: return RefFields.frame_scope(sd, fields_arr, value, key_mode, true)
 			frame_pick.call(row, sd, pair, set_value, built.get("pick_values", Callable()))
-		commits.append(built.commit)
-	return {"ctl": panel, "commit": func() -> bool:
-		for c in commits:
-			if c is Callable and c.is_valid():
-				var result = c.call()
-				if result is bool and not result:
-					return false
-		return commit.call()}
 
 ## choice：options[] 声明（或 source 动态解析）→ 单选 OptionButton / multiple 勾选组。
 ## 值不在选项里时保留原值并额外插一条「(当前值)」——绝不静默改成第一项。

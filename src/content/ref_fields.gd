@@ -404,6 +404,9 @@ static func wants_empty_option(decl: Dictionary) -> bool:
 static func paired_map_decl(decl: Dictionary, siblings: Array) -> Dictionary:
 	return _sibling_decl(str(decl.get("mapField", "")), siblings)
 
+static func scopes_other_fields(id: String, siblings: Array) -> bool:
+	return id != "" and siblings.any(func(field): return field is Dictionary and field.get("mapField") == id)
+
 static func _sibling_decl(want: String, siblings: Array) -> Dictionary:
 	if want == "":
 		return {}

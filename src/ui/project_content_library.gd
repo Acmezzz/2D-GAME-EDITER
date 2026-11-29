@@ -685,7 +685,7 @@ func open_item(kind: String, cid: String, context := "", field := "", draft := {
 		"before": {} if creating else data.duplicate(true)}
 	var title := "复制草稿" if not draft.is_empty() else ("新建内容" if creating else "编辑内容")
 	var shell: Dictionary = app._popup_body(title + " · " + str(fn.get("name", kind)),
-		"保存写入内容文件。依赖其他字段的引用选项会在保存后更新。", true)
+		"保存写入内容文件。配对地图决定实例、端口和图层等引用的候选。", true)
 	var pop: PopupPanel = shell.pop
 	FrameDialog.keep_on_focus_loss(pop)
 	var body: VBoxContainer = shell.body
@@ -870,10 +870,10 @@ func _build_field(form: VBoxContainer, fd: Dictionary, siblings: Array, values: 
 		return true
 	var use := func(v) -> bool:
 		if pair.call()[0] != map_key:
-			notice.text = "请先保存配对地图，再选择新的引用值。"
+			notice.text = "配对地图已变化，请重新选择引用值。"
 			return false
 		set_value.call(v)
-		if siblings.any(func(other): return other is Dictionary and other.get("mapField") == fd.get("id")):
+		if Refs.scopes_other_fields(fd.id, siblings):
 			refresh.call_deferred()
 		return true
 	var options := func(d: Dictionary) -> Array:

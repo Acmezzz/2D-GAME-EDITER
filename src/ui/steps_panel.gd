@@ -8,7 +8,6 @@ extends RefCounted
 ## 时间单位（秒/帧/拍）由功能声明的 timebase 与 TimelineClock 解释，数据形态不变；
 ## 写盘时机与其他内容字段一致（工作副本 → 正式提交），不做逐键写盘。
 
-const FrameReference := preload("res://src/ui/map_game_preview.gd")
 const Kit := preload("res://src/ui/ui_kit.gd")
 const Th := preload("res://src/ui/ui_theme.gd")
 const FieldWidgets := preload("res://src/ui/field_widgets.gd")
@@ -54,22 +53,10 @@ func _flush_pending() -> bool:
 				return false
 	return true
 
-func _current_fns() -> Array:
-	return host._current_fns()
-func _ensure_content(i: int) -> String:
-	return host._ensure_content(i)
-func _ensure_failed() -> void:
-	host._ensure_failed()
-func _refresh_status_only() -> void:
-	host._refresh_status_only()
-func _resolve_fn(f: Dictionary) -> Dictionary:
-	return host._resolve_fn(f)
 func _resolve_options(decl: Dictionary) -> Array:
 	if _project_target:
 		return host.project_reference_options(decl, _reference_context)
 	return host.reference_options(decl, _project_scope)
-func _rebuild_right() -> void:
-	host._rebuild_right()
 
 var _steps_pop: PopupPanel = null
 ## 浮窗、内容页和画布停靠共用一份编辑状态。
@@ -120,9 +107,9 @@ static func _mem_key(fn_code: String, cid: String) -> String:
 func _open_steps_editor(i: int) -> void:
 	if not host.commit_fields():
 		return
-	var fns := _current_fns()
+	var fns: Array = host._current_fns()
 	var f: Dictionary = fns[i] if i >= 0 and i < fns.size() and fns[i] is Dictionary else {}
-	var fn_id := str(_resolve_fn(f).get("id", ""))
+	var fn_id := str(host._resolve_fn(f).get("id", ""))
 	if fn_id == "":
 		return
 	# 缺 steps 声明就不该有演出入口（从旧版本/脚本调用来的也挡掉）
@@ -130,6 +117,7 @@ func _open_steps_editor(i: int) -> void:
 		return
 	_project_target = false
 	_project_scope = false
+	_reference_context = ""
 	_project_manifest = {}
 	_steps_i = i
 	_steps_fn_id = fn_id
@@ -308,7 +296,7 @@ func _steps_mount(mem: Dictionary) -> void:
 			_stop_audio_preview()
 			_pending_commits.clear()
 			if host._is_view_visible():
-				_rebuild_right())
+				host._rebuild_right())
 	_rebuild_steps_all()
 	if not mem.is_empty():
 		# 播放头随视图恢复：set_steps 会清拖拽但不动 playhead，这里显式回填后重画
@@ -490,7 +478,7 @@ func _steps_close_dock() -> void:
 	_steps_remember()
 	_teardown_steps_host()
 	if host._is_view_visible():
-		_rebuild_right()
+		host._rebuild_right()
 
 ## 宿主重建右栏后调用：停靠面板挂在内容页底部，身份失效就得一起收掉——
 ## 换实例/换绑定后脚下还摊着上一份演出，会让人把值填进另一条内容。
@@ -552,7 +540,7 @@ func _steps_remember() -> void:
 	var cid := _steps_cid
 	if cid == "":
 		# 空绑定：本次会话里可能已被 _steps_write 预留 ID
-		var fns := _current_fns()
+		var fns: Array = host._current_fns()
 		if _steps_i >= 0 and _steps_i < fns.size() and fns[_steps_i] is Dictionary:
 			cid = str((fns[_steps_i] as Dictionary).get("content", ""))
 	var ph: float = _steps_tl.playhead if _steps_tl != null and is_instance_valid(_steps_tl) else 0.0
@@ -688,11 +676,11 @@ func _steps_identity_ok() -> bool:
 		return false   # R23：切图后旧面板令牌失效（同码实例/同类空绑定也判失效）
 	if _steps_ent != "" and str(host._selected_ent) != _steps_ent:
 		return false
-	var fns := _current_fns()
+	var fns: Array = host._current_fns()
 	if _steps_i < 0 or _steps_i >= fns.size() or not (fns[_steps_i] is Dictionary):
 		return false
 	var f: Dictionary = fns[_steps_i]
-	if str(_resolve_fn(f).get("id", "")) != _steps_fn_id:
+	if str(host._resolve_fn(f).get("id", "")) != _steps_fn_id:
 		return false
 	return is_same(f, _steps_binding) and str(f.get("content", "")) == _steps_cid
 
@@ -752,12 +740,12 @@ func _steps_write(edit: Dictionary) -> bool:
 	var data: Dictionary = edit.data
 	var before: Dictionary = edit.before if _steps_cid != "" else {}
 	if _steps_cid == "":
-		var cid := _ensure_content(_steps_i)
+		var cid: String = host._ensure_content(_steps_i)
 		if cid == "":
-			_ensure_failed()
+			host._ensure_failed()
 			return false
 		_steps_cid = cid
-		_steps_binding = _current_fns()[_steps_i]
+		_steps_binding = host._current_fns()[_steps_i]
 		if str(data.get("id", "")) == "":
 			data["id"] = cid
 	var digest: String = edit.digest
@@ -766,7 +754,7 @@ func _steps_write(edit: Dictionary) -> bool:
 		if result == "conflict":
 			host._form._content_conflict(_steps_cid)
 		elif result != "invalid":
-			_ensure_failed()
+			host._ensure_failed()
 		return false
 	host._form._record_content_delta(_steps_fn_id, _steps_cid, before, data, digest)
 	return true
@@ -1262,7 +1250,7 @@ func _rebuild_steps_form(arr: Array) -> void:
 		if not (fd is Dictionary):
 			continue
 		box.add_child(_step_field_row(fd, sfd, sfields, shown))
-	_pending_commits.append(time_row.track_commit)
+	_pending_commits.append_array(time_row.commits)
 	# 该步骤里有声明已删的键：只读保留
 	var known := {}
 	for fd2 in sfields:
@@ -1302,9 +1290,15 @@ func _step_field_row(fd: Dictionary, sfd: Dictionary, siblings: Array, shown: Di
 			app._set_status("配对地图已改，请重新打开步骤表单后选择引用")
 			return false
 		return true
-	var apply := func(v) -> bool: return _set_step_field(shown, key, v, rev, check_pair)
+	var changes_scope := RefFields.scopes_other_fields(str(fd.get("id", "")), siblings)
+	var apply := func(v) -> bool:
+		if not _set_step_field(shown, key, v, rev, check_pair):
+			return false
+		if changes_scope:
+			_refresh_step_fields.call_deferred(_steps_form, rev, shown.index)
+		return true
 	var frame_pick := func(nested_row: Control, nested: Dictionary, pair: Callable, save: Callable, read: Callable):
-		FrameReference.add_reference_button(app, nested_row, nested, pair, save, _resolve_options, _project_scope,
+		MapGamePreview.add_reference_button(app, nested_row, nested, pair, save, _resolve_options, _project_scope,
 			_rebuild_steps_form_from_data, _reference_context, read)
 	var built := FieldWidgets.build(d, val, apply, _resolve_options, "code", frame_pick)
 	if built.get("commit") is Callable and (built.commit as Callable).is_valid():
@@ -1332,7 +1326,7 @@ func _step_field_row(fd: Dictionary, sfd: Dictionary, siblings: Array, shown: Di
 			var expected: Array = pair.call()
 			return _set_step_field(shown, key, value, rev,
 				func(fields: Dictionary): return RefFields.frame_scope(fd, siblings, fields) == expected)
-		FrameReference.add_reference_button(app, field_row, fd, pair, save, _resolve_options, _project_scope,
+		MapGamePreview.add_reference_button(app, field_row, fd, pair, save, _resolve_options, _project_scope,
 			_rebuild_steps_form_from_data, _reference_context, built.get("pick_values", Callable()))
 	return field_row
 
@@ -1422,7 +1416,7 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 	at_edit.placeholder_text = "随前序"
 	at_edit.text = _num_text(st.get("at", null)) if has_at else ""
 	at_edit.tooltip_text = "留空 = 随前序（接着上一阻塞步骤结束）；填 0 = 从零开始"
-	_bind_time_input(at_edit, tok, "at")
+	var at_commit := _bind_time_input(at_edit, tok, "at")
 	row.add_child(Kit.text_label("起点", Th.TEXT_DIM, Th.FS_META))
 	row.add_child(at_edit)
 	# 时长
@@ -1430,7 +1424,7 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 	dur_edit.custom_minimum_size = Vector2(64, 0)
 	dur_edit.text = _num_text(eff.get("duration", 0.0))
 	dur_edit.tooltip_text = "持续时长；0 = 瞬发（不占时）"
-	_bind_time_input(dur_edit, tok, "duration")
+	var duration_commit := _bind_time_input(dur_edit, tok, "duration")
 	row.add_child(Kit.text_label("时长", Th.TEXT_DIM, Th.FS_META))
 	row.add_child(dur_edit)
 	# 轨号
@@ -1481,7 +1475,7 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 		align.tooltip_text = "把这一步的 at/duration 对齐到声明的每拍格数"
 		row.add_child(align)
 	body.add_child(row)
-	return {"control": box, "track_commit": track_commit}
+	return {"control": box, "commits": [at_commit, duration_commit, track_commit]}
 
 ## D2 参考时钟块：声明缺项提示、小数帧待修（含一键量化）、参考帧缩略与音频名。
 ## 只服务于「按秒对齐」，不做游戏判定；缺项时时间仍按原单位编辑。
@@ -1629,24 +1623,24 @@ static func _read_time(text: String) -> float:
 		return NAN
 	return text.to_float()
 
-func _bind_time_input(edit: LineEdit, tok: Dictionary, key: String) -> void:
+func _bind_time_input(edit: LineEdit, tok: Dictionary, key: String) -> Callable:
 	var rev := _steps_rev
 	var initial := edit.text
-	var commit := func(text: String):
-		if rev != _steps_rev or text.strip_edges() == initial:
-			return
-		var value := text.strip_edges()
+	var commit := func() -> bool:
+		if rev != _steps_rev or edit.text.strip_edges() == initial:
+			return true
+		var value := edit.text.strip_edges()
 		if key == "at" and value.is_empty():
-			_apply_time_patch(tok, {}, [key])
-			return
+			return _apply_time_patch(tok, {}, [key])
 		var time := _read_time(value)
 		if not is_finite(time):
 			edit.text = initial
 			app._set_status("请输入有效的时间数值")
-			return
-		_apply_time_patch(tok, {key: maxf(time, 0.0)}, [])
-	edit.text_submitted.connect(commit)
-	edit.focus_exited.connect(func(): commit.call(edit.text))
+			return false
+		return _apply_time_patch(tok, {key: maxf(time, 0.0)}, [])
+	edit.text_submitted.connect(func(_text: String): commit.call())
+	edit.focus_exited.connect(func(): commit.call())
+	return commit
 
 ## 表单的时间编辑：与时间轴同一个补丁入口（StepTimeline.apply_patch + 同一写回）。
 ## tok 持有展示快照，顺序和正文仍匹配时才使用其中的下标。
@@ -1729,13 +1723,13 @@ func _set_step_field(shown: Dictionary, key: String, value, rev := -1, check_pai
 		if str(tempo.get("code", "")) == str(st.get("step", "")):
 			for fd in tempo.get("fields", []):
 				if fd is Dictionary and fd.get("id") == preview.bpmField and fd.get("code") == key:
-					_refresh_tempo_controls.call_deferred(_steps_form, _steps_rev, si)
+					_refresh_step_fields.call_deferred(_steps_form, _steps_rev, si)
 					break
 	return true
 
-func _refresh_tempo_controls(form: Control, revision: int, index: int) -> void:
+func _refresh_step_fields(form: Control, revision: int, index: int) -> void:
 	if is_instance_valid(form) and form.is_visible_in_tree() and is_instance_valid(_steps_tl) \
-			and form == _steps_form and revision == _steps_rev and index == _steps_sel:
+			and form == _steps_form and revision == _steps_rev and index == _steps_sel and _flush_pending():
 		_rebuild_steps_form_from_data()
 
 ## 添加步骤：追加到末尾并选中。

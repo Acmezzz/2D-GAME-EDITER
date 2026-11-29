@@ -14,6 +14,7 @@ const GraphEditor = preload("res://src/ui/cell_graph_editor.gd")
 const WorldLayout = preload("res://src/project/world_layout.gd")
 const Workbench := preload("res://src/mcp/workbench.gd")
 const Drafts := preload("res://src/mcp/drafts.gd")
+const Widgets := preload("res://src/ui/field_widgets.gd")
 var failures := 0
 func _initialize():
 	create_timer(180.0).timeout.connect(func():
@@ -1593,7 +1594,9 @@ func run():
 	await author_transformed_terrain(app, manifest)
 	await author_collision_batch(app, manifest)
 	await author_brush_undo(app, manifest)
+	await author_focused_numeric_fields(app)
 	await author_filtered_content_library(app, manifest)
+	await author_save_identity_race(app, manifest)
 	await author_long_timeline(app, manifest)
 	await author_side_view_parallax(app, manifest)
 	await author_signal_room(app, project + "-signal")
@@ -1897,6 +1900,50 @@ func author_brush_undo(app, manifest: Dictionary) -> void:
 	check(zone.contains_point(local) and neighbor.contains_point(local) and canvas._entity_hit_on(0, overlap) == neighbor,
 		"the above segment wins over y-sort even at large coordinates")
 
+func author_focused_numeric_fields(app) -> void:
+	var saved := []
+	var vector := Widgets.build({"kind": "input", "type": "vector2"}, [1.0, 2.0], func(v): saved.append(v))
+	var range_ := Widgets.build({"kind": "input", "type": "range", "max": 10}, 1.0, func(v): saved.append(v))
+	var box := VBoxContainer.new()
+	app.add_child(box)
+	for field in [vector, range_]:
+		box.add_child(field.ctl)
+		await process_frame
+		var spin: SpinBox = field.ctl.get_child(1)
+		var entry := spin.get_line_edit()
+		entry.grab_focus()
+		entry.text = "7"
+		entry.text_changed.emit(entry.text)
+		check(entry.has_focus() and bool(field.commit.call()), "save applies the number while its input still has focus")
+		field.ctl.free()
+	box.free()
+	check(saved == [[1.0, 7.0], 7.0], "vector and range both save the typed value before focus moves")
+	await author_record_reference_scope(app)
+
+func author_record_reference_scope(app) -> void:
+	var saved := {}
+	var record := {"kind": "input", "type": "array", "of": "record", "fields": [
+		{"id": "board", "code": "BRD1", "kind": "choice", "source": "map"},
+		{"id": "target", "code": "TGT1", "kind": "choice", "source": "entity_inst:door", "mapField": "board"},
+		{"id": "delay", "code": "DLY1", "kind": "input", "type": "int"}]}
+	var options := func(decl: Dictionary) -> Array:
+		return ["old-board", "new-board"] if decl.source == "map" else [decl.get("_mapKey", "") + "-door"]
+	var field := Widgets.build(record, [{"BRD1": "old-board", "DLY1": 1}],
+		func(value: Array): saved["rows"] = value, options, "code")
+	app.add_child(field.ctl)
+	await process_frame
+	var entry: LineEdit = collect(field.ctl, "SpinBox").front().get_line_edit()
+	entry.grab_focus()
+	entry.text = "7"
+	entry.text_changed.emit(entry.text)
+	select_metadata(collect(field.ctl, "OptionButton")[0], "new-board")
+	await process_frame
+	await process_frame
+	select_metadata(collect(field.ctl, "OptionButton")[1], "new-board-door")
+	check(field.commit.call() and saved.get("rows") == [{"BRD1": "new-board", "TGT1": "new-board-door", "DLY1": 7}],
+		"a nested record refreshes its scoped choices and keeps its other pending value")
+	field.ctl.free()
+
 func author_filtered_content_library(app, manifest: Dictionary) -> void:
 	var name_ := "content-library-regression"
 	var map := Maps.new_map(name_, 8, 8)
@@ -1928,7 +1975,7 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 	check(list.item_count == 1, "the staged item is visible when filtered by ID")
 	list.select(0)
 	press(popup, "删除…")
-	var dialogs := collect(app, "ConfirmationDialog").filter(func(dialog): return dialog.visible)
+	var dialogs := collect(app, "ConfirmationDialog").filter(func(candidate): return candidate.visible)
 	check(dialogs.size() == 1, "deleting staged content asks for confirmation")
 	if dialogs.size() == 1:
 		var dialog: ConfirmationDialog = dialogs[0]
@@ -1939,6 +1986,83 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 		check(editor.read_content_staged("reaction", cid).is_empty(), "deletion clears an unpublished library item")
 	if is_instance_valid(popup):
 		popup.hide()
+	var map_field := {"id": "reference_map", "code": "LRMP", "kind": "choice", "source": "map"}
+	var target_field := {"id": "reference_target", "code": "LRTG", "kind": "choice",
+		"source": "entity_inst:door", "mapField": "reference_map"}
+	app.manifest.functions.reaction.fields.append_array([map_field, target_field])
+	app.manifest.steps.audit_reference = {"name": "Reference regression", "code": "AREF", "fields": [
+		map_field.merged({"code": "SRMP"}, true), target_field.merged({"code": "SRTG"}, true)]}
+	var map_code: String = Maps.read(manifest, "flow_stage").meta.code
+	editor._fnbind._pick_fn(0)
+	var options := collect(editor._form_block, "OptionButton")
+	check(options.size() == 2, "binding form shows the paired map and target fields")
+	if options.size() != 2:
+		return
+	select_metadata(options[0], map_code)
+	await process_frame
+	await process_frame
+	options = collect(editor._form_block, "OptionButton")
+	select_metadata(options[1], "EXIT")
+	var bound_id: String = editor._current_fns()[0].content
+	check(editor.read_content_staged("reaction", bound_id).fields.get("LRTG") == "EXIT",
+		"selecting a paired map refreshes eligible targets in the binding form")
+	check(editor._steps.open_content("reaction", bound_id, map_code), "open an explicit project rehearsal map")
+	editor._steps._steps_pop.hide()
+	editor._open_steps_editor(0)
+	check(editor._steps._reference_context.is_empty(), "an instance rehearsal no longer borrows the project rehearsal board")
+	editor._steps._steps_add("AREF")
+	options = collect(editor._steps._steps_form, "OptionButton").slice(1)
+	check(options.size() == 2, "step form shows the paired map and target fields")
+	if options.size() == 2:
+		select_metadata(options[0], map_code)
+		await process_frame
+		await process_frame
+		options = collect(editor._steps._steps_form, "OptionButton").slice(1)
+		select_metadata(options[1], "EXIT")
+		check(editor.read_content_staged("reaction", bound_id).steps[0].fields.get("SRTG") == "EXIT",
+			"selecting a paired map refreshes eligible targets on the open step")
+	var steps_pop: PopupPanel = editor._steps._steps_pop
+	for button in collect(steps_pop, "Button"):
+		if button.text.begins_with("▸ 时间与轨道"):
+			button.pressed.emit()
+			break
+	for input in collect(steps_pop, "LineEdit"):
+		if input.is_visible_in_tree() and input.placeholder_text == "随前序":
+			input.grab_focus()
+			input.text = "3.125"
+			break
+	check(editor.commit_fields() and editor.read_content_staged("reaction", bound_id).steps[0].get("at") == 3.125,
+		"saving while the step start field still has focus includes its typed time")
+	editor._steps._steps_pop.hide()
+
+func author_save_identity_race(app, manifest: Dictionary) -> void:
+	var name_ := "save-identity-race"
+	var path := Maps.path_for(manifest, name_)
+	var map := Maps.new_map(name_, 8, 8)
+	check(Maps.write(manifest, name_, map), "create the save confirmation fixture")
+	await app._load_map_file(path)
+	app.canvas.modified_flag = true
+	map.meta.external_edit = true
+	check(Maps.write_json(path, map), "modify the opened map on disk")
+	var baseline := FileAccess.get_sha256(path)
+	var result := [{}]
+	var save := func(): result[0] = await app._map_file_ctrl.commit_document()
+	save.call()
+	var dialogs := collect(app, "ConfirmationDialog").filter(func(candidate): return candidate.visible)
+	check(dialogs.size() == 1, "overwriting an external edit still asks for confirmation")
+	if dialogs.size() != 1:
+		return
+	var duplicate_path := Maps.path_for(manifest, "save-race-duplicate")
+	map.meta.name = "save-race-duplicate"
+	check(Maps.write_json(duplicate_path, map), "add a same-code map during confirmation")
+	var dialog: ConfirmationDialog = dialogs[0]
+	dialog.confirmed.emit()
+	dialog.hide()
+	await process_frame
+	await process_frame
+	check(result[0].get("status") == "failed" and str(result[0].get("error", "")).contains("地图码")
+		and FileAccess.get_sha256(path) == baseline, "a conflict introduced during confirmation still blocks publication")
+	check(DirAccess.remove_absolute(duplicate_path) == OK, "remove the simulated external conflict")
 
 func author_transformed_terrain(app, manifest: Dictionary) -> void:
 	await app._load_map_file(Maps.path_for(manifest, "platform"))

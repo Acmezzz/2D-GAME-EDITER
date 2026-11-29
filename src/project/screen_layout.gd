@@ -291,8 +291,9 @@ static func place(element: Dictionary, profile: String, bounds: Rect2, parent_re
 static func reparent(elements: Array, moving: Array, parent: String, design: Vector2, viewport_sizes: Dictionary) -> void:
 	if moving.is_empty():
 		return
-	var profiles := viewport_sizes.duplicate()
-	profiles[""] = design
+	# Named layouts inherit the new base offsets unless they need their own.
+	var profiles := {"": design}
+	profiles.merge(viewport_sizes)
 	var previous := {}
 	for profile in profiles:
 		previous[profile] = rectangles(elements, profiles[profile], profile, true)

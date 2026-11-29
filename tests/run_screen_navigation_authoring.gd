@@ -9,6 +9,7 @@ const Views := preload("res://src/ui/reference_view_library.gd")
 const Flow := preload("res://src/content/rel_graph.gd")
 const Store := preload("res://src/content/content_store.gd")
 const ScreenCanvas := preload("res://src/ui/screen_layout_canvas.gd")
+const ScreenLayout := preload("res://src/project/screen_layout.gd")
 const MapPreview := preload("res://src/ui/map_game_preview.gd")
 const Generator := preload("res://src/ui/map_generator_dialog.gd")
 const MapFlowDialog := preload("res://src/ui/map_flow_dialog.gd")
@@ -566,7 +567,7 @@ func run() -> void:
 	var broken := manifest.duplicate(true)
 	var welcome: Dictionary = broken.views.filter(func(row): return row.view_id == "welcome")[0]
 	welcome.layout.elements[0].outputs.accepted.view = "missing-screen"
-	check(ScreenReferences.view_reference_issues(broken, "welcome").any(func(issue): return issue.path.ends_with(".outputs.accepted")),
+	check(ScreenReferences.view_reference_issues(broken, ["welcome"]).any(func(issue): return issue.path.ends_with(".outputs.accepted")),
 		"diagnostics identify the particular missing destination")
 	press(app, "检查与试玩…")
 	press(popup(), "设置正式入口…")
@@ -739,8 +740,51 @@ func run() -> void:
 		and result.get("visited") == ["project-epilogue", "project-finished"] \
 		and Manifest.load_from(project).startup == saved_startup,
 		"the library launches the same content on another board without changing published startup: %s" % [report])
+	if is_instance_valid(library):
+		library.hide()
+	await verify_screen_save_scope(project)
+	verify_reparent_inherited_offsets()
 	print("SCREEN-NAV-DONE failures=", failures)
 	quit(0 if failures == 0 else 1)
+
+func verify_screen_save_scope(project: String) -> void:
+	Views.open(app, "welcome")
+	var pop := popup()
+	var list: OptionButton = pop.find_child("ReferenceViewList", true, false)
+	var picture: ScreenCanvas = collect(pop, "Control").filter(func(node): return node is ScreenCanvas).front()
+	var first := list.selected
+	var other := 1 if first == 0 else 0
+	picture.elements[0].outputs.accepted.view = "missing-screen"
+	list.select(other)
+	list.item_selected.emit(other)
+	var baseline: Dictionary = Manifest.load_from(project)
+	press(pop, "保存参考视图")
+	if not check(pop.visible and list.selected == first and Manifest.load_from(project).views == baseline.views,
+			"saving from another screen rejects and locates the broken edited view"):
+		return
+	picture.elements[0].outputs.accepted.view = "settings"
+	var add := list.item_count - 1
+	list.select(add)
+	list.item_selected.emit(add)
+	var id: LineEdit = pop.find_child("ReferenceViewId", true, false)
+	id.text = "extra-screen"
+	list.select(first)
+	list.item_selected.emit(first)
+	press(pop, "保存参考视图")
+	check(Manifest.load_from(project).views.any(func(row): return row.view_id == "extra-screen"),
+		"saving from an existing view also publishes the pending new screen")
+	await process_frame
+
+func verify_reparent_inherited_offsets() -> void:
+	var dim := Vector2(100, 100)
+	var parent := {"id": "parent", "anchors": [0.5, 0, 1, 1],
+		"variants": {"phone": {"anchors": [0, 0, 0.5, 1]}}}
+	var child := {"id": "child", "anchors": [0, 0, 0, 0], "offsets": [10, 5, 20, 15]}
+	var elements := [parent, child]
+	var before := ScreenLayout.rectangles(elements, dim, "phone")
+	ScreenLayout.reparent(elements, [child], "parent", dim, {"phone": dim})
+	check(ScreenLayout.rectangles(elements, dim, "phone")["child"] == before["child"],
+		"reparenting handles inherited offsets after the base changes")
 
 func field_control(node: Node, id: String) -> OptionButton:
 	for row in collect(node, "HBoxContainer"):
