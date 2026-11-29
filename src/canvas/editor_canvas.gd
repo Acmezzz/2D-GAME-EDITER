@@ -1696,6 +1696,36 @@ func arrival_snapshot() -> Dictionary:
 		if entity.code != "":
 			objects.append({"code": entity.code, "asset": entity.asset})
 	return {"meta": map_data.meta, "objects": objects}
+
+var _asset_counts := {}
+var _asset_counts_at := Vector2i(-1, -1)
+
+## Count the working map without serializing tiles, collision or object properties.
+func asset_use_counts() -> Dictionary:
+	if not is_map_ready():
+		return {}
+	var revision := Vector2i(tile_rev, ents_rev)
+	if revision == _asset_counts_at:
+		return _asset_counts
+	var counts := {}
+	var sources := {}
+	for layer: TileMapLayer in layer_tiles:
+		for cell in layer.get_used_cells():
+			var source := layer.get_cell_source_id(cell)
+			sources[source] = int(sources.get(source, 0)) + 1
+	for source in sources:
+		var asset := asset_of_source(source)
+		if asset != "":
+			counts[asset] = sources[source]
+	for unresolved: Dictionary in _unresolved_tiles.values():
+		for row: Array in unresolved.values():
+			counts[row[2]] = int(counts.get(row[2], 0)) + 1
+	for entity: EntityNode in ents_all():
+		counts[entity.asset] = int(counts.get(entity.asset, 0)) + 1
+	_asset_counts = counts
+	_asset_counts_at = revision
+	return counts
+
 ## —— 拆到 src/canvas/canvas_draw.gd 的委托（调用点保持不变） ——
 func _draw() -> void:
 	if not drawing_context_only:

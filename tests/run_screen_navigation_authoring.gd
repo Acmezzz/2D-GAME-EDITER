@@ -571,9 +571,17 @@ func run() -> void:
 		"diagnostics identify the particular missing destination")
 	press(app, "检查与试玩…")
 	press(popup(), "设置正式入口…")
-	await process_frame
-	var startup := popup()
-	choose(startup.find_child("StartupTarget", true, false), {"view": "welcome"})
+	var target := app.find_child("StartupTarget", true, false) as OptionButton
+	var deadline := Time.get_ticks_msec() + 3000
+	while not is_instance_valid(target) and Time.get_ticks_msec() < deadline:
+		await process_frame
+		target = app.find_child("StartupTarget", true, false) as OptionButton
+	if target == null:
+		check(false, "release check opens the deferred startup form")
+		quit(1)
+		return
+	var startup := target.get_window()
+	choose(target, {"view": "welcome"})
 	press(startup, "保存启动入口")
 	app._clear_project_session()
 	app.manifest = Manifest.load_from(project)

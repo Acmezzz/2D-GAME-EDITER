@@ -245,7 +245,7 @@ func _query(args: Dictionary, batch: Dictionary) -> Dictionary:
 			if code != "" and working.is_empty():
 				return {"error": "地图不存在：" + code}
 			if args.kind == "assets":
-				var rows := Catalog.asset_rows(m, working)
+				var rows := Catalog.asset_rows(m, Catalog.used_assets(working))
 				for row in rows:
 					var decl: Dictionary = row.decl
 					row["tags"] = decl.get("tags", [])

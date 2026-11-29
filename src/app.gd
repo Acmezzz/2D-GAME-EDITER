@@ -62,7 +62,7 @@ var _canvas_empty: Control
 func _ready() -> void:
 	_picker_ctrl = ProjectPicker.new(self)
 	_load_prefs()
-	_picker_ctrl._load_projects()
+	_picker_ctrl.load_projects()
 	_ensure_editor_controllers()
 	var mcp_port := 0
 	for arg in OS.get_cmdline_user_args():
@@ -75,7 +75,7 @@ func _ready() -> void:
 	manifest = _load_last_project()
 	get_tree().auto_accept_quit = false
 	if manifest.is_empty() or manifest.has("_error"):
-		_picker_ctrl._show_picker(manifest.get("_error", ""))
+		_picker_ctrl.show_picker(manifest.get("_error", ""))
 	else:
 		_enter_project(cur_project_dir, manifest)
 	if mcp_port > 0 and mcp_port <= 65535:

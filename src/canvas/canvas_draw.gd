@@ -337,8 +337,7 @@ func _draw() -> void:
 		# 幽灵按**目标层**画，与真实粘贴同一套层重映射（同图按 id、跨图按唯一层名、
 		# 匹配不上落最底层）——否则预览停在源层位置，落位后内容跳到别的层（V4 P1）。
 		var lnames_g: Dictionary = cvs._region_clip.get("layer_names", {})
-		var clip_map_g := str(cvs._region_clip.get("map", ""))
-		var same_map_g: bool = clip_map_g == "" or clip_map_g == cvs.cur_map_name
+		var same_map_g: bool = cvs._region_clip.get("map_code", "") == cvs.cur_map_code()
 		var missed_g: Array = []
 		for lidg in (cvs._region_clip.get("tiles", {}) as Dictionary):
 			var lig: int = cvs._region_ops_ctrl._paste_layer_index(str(lidg), lnames_g, missed_g, same_map_g)

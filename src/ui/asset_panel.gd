@@ -213,8 +213,8 @@ func refresh_list(focus_sid := "") -> void:
 	# 图鉴 = 清单里的全部非内置资产（实体 + 场景/图集）：只列实体会让瓦片/装饰资产
 	# 在编辑器里既搜不到也看不了引用，删/停用也没有入口（V4 P1）。of_kind("") = 不限种类。
 	_filter_used.disabled = host == null or not host.map_loaded
-	var data: Dictionary = host.canvas.map_data if not _filter_used.disabled else {}
-	for row in Catalog.asset_rows(manifest, data):
+	var used: Dictionary = host.canvas.asset_use_counts() if not _filter_used.disabled else {}
+	for row in Catalog.asset_rows(manifest, used):
 		var edef: Dictionary = row.decl
 		var sid := str(edef.get("id", ""))
 		if BuiltinKinds.is_injected(manifest, sid):

@@ -48,10 +48,9 @@ static func used_assets(map: Dictionary) -> Dictionary:
 				counts[tile[2]] = int(counts.get(tile[2], 0)) + 1
 	return counts
 
-static func asset_rows(manifest: Dictionary, map: Dictionary, kind := "") -> Array:
-	var used := used_assets(map)
+static func asset_rows(manifest: Dictionary, used: Dictionary) -> Array:
 	var out := []
-	for decl in Assets.of_kind(manifest, kind):
+	for decl in Assets.of_kind(manifest, ""):
 		var id := str(decl.get("id", ""))
 		out.append({"id": id, "kind": str(decl.get("kind", "")),
 			"name": Assets.label_of_decl(decl, id), "category": Assets.category_of_decl(decl),

@@ -1858,10 +1858,23 @@ func author_collision_batch(app, manifest: Dictionary) -> void:
 		"redo restores generated cells and leaves the backdrop intact")
 	print("COLLISION-BATCH snapshot_us=", snapshot_us, " snapshot_text_bytes=", baseline.to_utf8_buffer().size(),
 		" apply_us=", generate_us, " delta_text_bytes=", JSON.stringify(patch).to_utf8_buffer().size())
+	await cvs.layer_set_param(0, "offset", Vector2(32, 16))
+	root_before = cvs.map_root
 	var backdrop_index := cvs._layer_index_of("backdrop")
 	cvs.set_layer_locked(backdrop_index, true)
-	cvs._region_sel = Rect2i(2, 2, 2, 1)
-	cvs._region_layer = lid
+	var catalog = app.project_shell.asset_panel
+	var shown_assets := func() -> Array:
+		return range(catalog.asset_list.item_count).map(func(i): return catalog.asset_list.get_item_metadata(i))
+	app._set_mode("asset")
+	catalog._filter_used.button_pressed = true
+	check("terrain-alt" not in shown_assets.call(), "only-used catalog excludes an unplaced replacement atlas")
+	app._set_mode("map")
+	cvs.active_layer = 0
+	var tile_grid := cvs.tile_grid_for_layer(0)
+	cvs._region_ops_ctrl.select_region(cvs.to_layer_world(0, tile_grid.cell_center_px(Vector2i(2, 2))),
+		cvs.to_layer_world(0, tile_grid.cell_center_px(Vector2i(3, 2))))
+	check(cvs._region_layer == lid and cvs._region_sel == Rect2i(2, 2, 2, 1),
+		"a box on an offset tile layer selects the cells actually under the pointer")
 	var revision := cvs.tile_rev
 	app._tile_replace_ctrl.open()
 	var pop: PopupPanel = collect(app, "PopupPanel").filter(func(item): return item.visible).back()
@@ -1874,9 +1887,16 @@ func author_collision_batch(app, manifest: Dictionary) -> void:
 		and cvs.asset_of_source(layer.get_cell_source_id(cell)) == "terrain-alt"
 		and cvs.extract().tiles[lid].any(func(row): return row == [2, 2, "terrain-alt", 0, 0, 5]),
 		"replace only touches the selected layer and preserves the tile transform bits")
+	app._set_mode("asset")
+	check("terrain-alt" in shown_assets.call(), "catalog sees the unsaved replacement")
+	app._set_mode("map")
 	check(await cvs.undo() and is_same(root_before, cvs.map_root)
 		and cvs.asset_of_source(layer.get_cell_source_id(cell)) == "terrain",
 		"tile batch undo restores original source without rebuilding the canvas")
+	app._set_mode("asset")
+	check("terrain-alt" not in shown_assets.call(), "catalog stops listing the undone replacement")
+	catalog._filter_used.button_pressed = false
+	app._set_mode("map")
 	check(await cvs.redo() and is_same(root_before, cvs.map_root)
 		and cvs.asset_of_source(layer.get_cell_source_id(cell)) == "terrain-alt"
 		and cvs.layer_tiles[backdrop_index].get_used_cells().size() == 40000,

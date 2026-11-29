@@ -1,14 +1,7 @@
 class_name TriTileView
 extends Node2D
-## B3：瓦片自绘层。TileMapLayer 只有方形/等距/六角三种 tile_shape，表现不了
-## 半格三角形，也表达不了任意斜基（gridBasis）的平行四边形。这两种拓扑下瓦片数据仍住在
-## TileMapLayer（六元组原样读写），由本节点按真实格多边形自绘（以图集切片为源，按格形做 UV 裁切）。
-##
-## 显隐与层参数由层控制器同步到本节点（图层接口只碰 TileMapLayer，本节点跟它走）；
-## refresh() 只是请求重绘（queue_redraw），真正的遍历在 _draw() 里——只扫**可见世界矩形**内的格。
-## §4.3-3：图元按块缓存。格空间按 BLOCK×BLOCK 分块，数据变化（refresh）时整表作废，
-## 下次绘制一次性把全部块算好；此后平移/缩放只遍历与视口相交的块，重算量与「数据变化」挂钩、
-## 与「相机移动」脱钩。块包围盒取块内实际多边形的并集，任何斜基/三角都不越界。
+## 三角格和斜基瓦片的自绘层。瓦片仍由 TileMapLayer 存储，绘制按实际格形取样图集。
+## 绘制数据按块缓存；单格编辑只重算所在块，换图或换图集整表重算。
 const BLOCK := 16
 
 const MapFormat := preload("res://src/map/map_format.gd")
@@ -17,8 +10,6 @@ var layer: TileMapLayer
 var grid: GridSpace
 var cvs   # 宿主画布（manifest / atlas_texs / asset_of_source / asset_cell）
 
-## §4.3-3 块缓存：块坐标 (bx,by) → {bbox, items:[{poly, uvs, tex}]}。
-## refresh() 整表作废，下次绘制重建一次（O(该层瓦片数)），此后平移/缩放只遍历可见块。
 var _blocks := {}
 var _built := false
 var _dirty_blocks := {}
@@ -31,7 +22,7 @@ func setup(p_layer: TileMapLayer, p_grid: GridSpace, p_cvs) -> Node2D:
 	return self
 
 func refresh() -> void:
-	_blocks.clear()   # 数据变了：全部块作废，下次绘制重算（按可见块惰性重扫）
+	_blocks.clear()
 	_built = false
 	queue_redraw()
 
@@ -56,7 +47,6 @@ func _draw() -> void:
 		var world: Rect2 = vp.get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, vp.get_visible_rect().size)
 		vis = get_global_transform().affine_inverse() * world
 		has_vis = true
-	var keys: Array = _blocks.keys()
 	for key: Vector2i in _dirty_blocks:
 		_blocks.erase(key)
 		var start := key * BLOCK
@@ -67,14 +57,13 @@ func _draw() -> void:
 				if layer.get_cell_source_id(cell) >= 0:
 					cells.append(cell)
 		_build_blocks(cells)
-	if not _dirty_blocks.is_empty():
-		keys = _blocks.keys()
-		_dirty_blocks.clear()
+	_dirty_blocks.clear()
+	var keys: Variant = _blocks
 	if has_vis:
 		var range_cells := grid.cell_window(vis)
 		var lo := _block_key(range_cells.position)
 		var hi := _block_key(range_cells.end - Vector2i.ONE)
-		if float(hi.x - lo.x + 1) * float(hi.y - lo.y + 1) < keys.size():
+		if float(hi.x - lo.x + 1) * float(hi.y - lo.y + 1) < _blocks.size():
 			keys = []
 			for y in range(lo.y, hi.y + 1):
 				for x in range(lo.x, hi.x + 1):

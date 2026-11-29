@@ -1,8 +1,5 @@
 extends RefCounted
-## RegionOps：从 selection_ops.gd 拆出的区域操作控制器（宿主 = editor_canvas 实例，cvs 引用）。
-## 区域快照 / 复制 / 剪切 / 粘贴 / 拖动搬迁 + 层重映射 + 引用重映射。
-## 函数体逐字节原样迁入；共享辅助（_ent_cell/_ent_template/_instantiate 等）
-## 随区域半区迁入本文件，实体剪贴板半区经 cvs._region_ops_ctrl 委托回来。
+## 格区选取、搬移和剪贴板。跨层世界坐标区域由 WorldRegionMove 处理。
 
 var cvs   # editor_canvas 宿主
 
@@ -18,19 +15,16 @@ func _init(c) -> void:
 ## 状态字段挂宿主 cvs（本项目控制器一律经 cvs 读写宿主状态）：
 ## cvs._move_snap / _move_from / _move_grab / _move_cell_delta / _move_active
 
-## 点是否落在已有区域选区里（用来区分「拖走这块」和「重新框选」）
-## 区域选区是 root 空间格号（与层参数无关），拾取走 root_cell。
+## 用选区所属的格空间判定是拖动选区还是重新框选。
 func _in_region_sel(pos: Vector2) -> bool:
 	if cvs._region_sel.size.x <= 0 or cvs._region_sel.size.y <= 0:
 		return false
 	if cvs._region_layer != "":
 		return cvs._region_layer == cvs.layer_id(cvs.active_layer) and cvs._region_sel.has_point(cvs._active_cell(pos))
-	if _mixed_tile_grids():
-		return false
-	return cvs._region_sel.has_point(cvs.root_cell(pos))
+	return root_region_available() and cvs._region_sel.has_point(cvs.root_cell(pos))
 
 func select_region(a: Vector2, b: Vector2) -> void:
-	cvs._region_layer = cvs.layer_id(cvs.active_layer) if _mixed_tile_grids() else ""
+	cvs._region_layer = "" if root_region_available() else cvs.layer_id(cvs.active_layer)
 	cvs._region_sel = _cell_rect(a, b)
 	var scope := "仅当前瓦片层" if cvs._region_layer != "" else "地图根格"
 	cvs._hint("已框选 %d×%d（%s；Ctrl+C 复制，拖空白处重选）" % [
@@ -145,10 +139,10 @@ func _begin_region_move(pos: Vector2) -> void:
 		cvs._hint("当前图层已锁定：解锁后再移动区域")
 		return
 	var lid: String = cvs._region_layer
-	if lid == "" and not _root_region_aligned():
-		cvs._hint("图层与根格坐标不对齐，请切换到跨层区域工具。")
+	if lid == "" and not root_region_available():
+		cvs._hint("图层与根格不对齐；请在瓦片层框选，或使用跨层区域工具。")
 		return
-	if _mixed_tile_grids() and (lid == "" or lid != cvs.layer_id(cvs.active_layer)):
+	if lid != "" and lid != cvs.layer_id(cvs.active_layer):
 		cvs._hint("请选择瓦片层并在该层框选后再移动。")
 		return
 	if lid == "" and cvs._any_layer_locked():
@@ -348,10 +342,10 @@ func copy_region() -> bool:
 	if cvs._region_sel.size.x <= 0:
 		cvs._hint("先框选一块区域再复制")
 		return false
-	if _mixed_tile_grids():
+	if cvs._region_layer != "":
 		return _copy_layer_region()
-	if not _root_region_aligned():
-		cvs._hint("图层与根格坐标不对齐，请切换到跨层区域工具。")
+	if not root_region_available():
+		cvs._hint("图层与根格不对齐；请在瓦片层框选，或使用跨层区域工具。")
 		return false
 	var source: Dictionary = cvs.copy_content_source()
 	if source.is_empty():
@@ -417,7 +411,7 @@ func cut_region() -> void:
 	if cvs._region_sel.size.x <= 0:
 		cvs._hint("先框选一块区域再剪切")
 		return
-	if _mixed_tile_grids():
+	if cvs._region_layer != "":
 		var li: int = cvs.active_layer
 		if cvs.is_layer_locked(li):
 			cvs._hint("当前图层已锁定：解锁后再剪切瓦片。")
@@ -473,20 +467,14 @@ func region_clip_matches() -> bool:
 		var li: int = cvs.active_layer
 		return cvs.layer_id(li) != "" and not cvs._is_grid_layer(li) and cvs.place_kind != "object" \
 			and cvs.tile_grid_for_layer(li).geometry_key() == cvs._region_clip.geometry
-	return _root_region_aligned() and not _mixed_tile_grids() and bool(cvs._region_clip.get("tri", false)) == cvs.grid.is_tri() \
+	return root_region_available() and bool(cvs._region_clip.get("tri", false)) == cvs.grid.is_tri() \
 		and bool(cvs._region_clip.get("hex", false)) == cvs.grid.is_hex_geom()
 
-func _root_region_aligned() -> bool:
+func root_region_available() -> bool:
 	for i in cvs.layer_count():
-		if not cvs.layer_aligned_to_root(i):
+		if cvs.has_independent_tile_grid(i) or not cvs.layer_aligned_to_root(i):
 			return false
 	return true
-
-func _mixed_tile_grids() -> bool:
-	for tile_grid in cvs.tile_grids:
-		if tile_grid != cvs.grid:
-			return true
-	return false
 
 func _copy_layer_region() -> bool:
 	var li: int = cvs.active_layer

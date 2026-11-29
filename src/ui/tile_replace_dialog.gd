@@ -3,7 +3,7 @@ extends RefCounted
 ##
 ## 流程：选区（瓦片/碰撞层框选，_region_sel）→ 选源资产（选区里出现的图集）与目标资产／切片
 ## → 预览「替换几格 / 冲突几格」→ 应用 = 一个格差量撤销步骤（保留变换位）。
-## 冲突（目标图集表达不了原变换）先列出，不写那些格——绝不半截替换。
+## 目标切片不可用时列出冲突，只改其余已预览的格。
 
 const TileReplace := preload("res://src/canvas/tile_replace.gd")
 const AssetDecl := preload("res://src/assets/asset_decl.gd")
@@ -26,12 +26,16 @@ func open() -> void:
 	# 选区里出现过的瓦片资产 = 源候选（只替换用户看得到的那一类，不误伤其它瓦片）
 	# 用 sources_in：collect 在 src 为空时按契约返回空表（以前的入口因此永远空手，V4 P1）
 	var selection_layer: String = app.canvas._region_layer
-	if selection_layer == "" and app.canvas._region_ops_ctrl._mixed_tile_grids():
-		app._set_status("混合格系地图请先在要替换的瓦片层框选。")
+	if selection_layer == "" and not app.canvas._region_ops_ctrl.root_region_available():
+		app._set_status("图层与根格不对齐；请先在要替换的瓦片层框选。")
 		return
 	var src_ids: Array = TileReplace.sources_in(app.canvas, sel, selection_layer)
 	if src_ids.is_empty():
 		app._set_status(" 选区里没有瓦片可替换（只对瓦片层生效）")
+		return
+	var targets := AssetDecl.tile_sets_placed(app.manifest)
+	if targets.is_empty():
+		app._set_status("没有可用的目标图集；请先启用要用于替换的图集。")
 		return
 	var shell: Dictionary = app._popup_body("批量替换瓦片",
 		"选区 %d×%d：只替换选中源资产的格；目标图集表达不了的格先列冲突。" % [sel.size.x, sel.size.y])
@@ -43,7 +47,7 @@ func open() -> void:
 		src_opt.set_item_metadata(src_opt.item_count - 1, str(si))
 	body.add_child(Kit.field_row("源资产", src_opt, 56))
 	var dst_opt := OptionButton.new()
-	for t in AssetDecl.tile_sets_placed(app.manifest):
+	for t in targets:
 		var d: Dictionary = t
 		var aid2 := str(d.get("id", ""))
 		dst_opt.add_item(str(d.get("name", aid2)), dst_opt.item_count)

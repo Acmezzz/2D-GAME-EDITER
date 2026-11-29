@@ -34,7 +34,6 @@ func current_category() -> String:
 	return _place_category
 
 func open_browser(reference_data := {}, reference_name := "") -> void:
-	var snap: Dictionary = reference_data if not reference_data.is_empty() else (app.canvas.extract(true) if app.map_loaded else {})
 	if not app.map_loaded:
 		app._set_status("先打开或新建一张地图，再选取要摆放的素材。")
 		return
@@ -69,7 +68,8 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 	body.add_child(list)
 	var hint := Kit.hint_label("", 540)
 	body.add_child(hint)
-	var rows := Catalog.asset_rows(app.manifest, snap)
+	var used: Dictionary = app.canvas.asset_use_counts() if reference_data.is_empty() else Catalog.used_assets(reference_data)
+	var rows := Catalog.asset_rows(app.manifest, used)
 	var tags := {}
 	for row in rows:
 		var values = row.decl.get("tags", [])

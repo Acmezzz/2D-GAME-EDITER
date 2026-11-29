@@ -60,3 +60,17 @@
 本批额外通读了 `src/assets/` 的四个文件，以及 `src/ui/` 的 `asset_panel`、`layer_panel`、`layer_style_dialog`、`grid_basis_fields`、`event_layers_dialog`、`game_frame_dialog`、`playtest_controller`、`startup_dialog`、`destination_slot_field`、`map_resize`、`collision_dialog`、`keyframe_curve_field`、`session_context`，和它们调用的 `project/event_layers`、`project/visual_styles`、`project/frame_picks`、`project/playtest`、`project/startup_targets`、`project/project_content_slots`、`content/authoring_catalog`、`content/declaration_pool`、`content/trigger_decl`、`content/condition_decl`、`content/step_decl`、`content/audio_decl`、`content/content_id`、`content/flow_target`、`content/keyframe_curve`、`content/step_interval_index`、`content/step_timeline`、`map/edge_ref`、`map/layer_stack`、`map/map_format`、`map/tile_layer_convert`、`map/map_flow`、`core/constants`。此前只有局部阅读证据的文件继续按未完成登记。
 
 第五批验收：干净导入，170/170 脚本零诊断，126 个源码脚本编译成功，274 项单测、24 项试点、四组图形流程全部通过。Windows EXE/PCK 导出成功，确认没有打包 `dist/` 内容；用导出程序验证 11 个 MCP 工具和 512×512 密铺地图闭环。日志：`dist/final-audit/author-controls-final-source`、`dist/final-audit/author-controls-final-package`、`dist/final-audit/author-controls-final-mcp`。
+
+第六批复核工作图、瓦片框选和渲染路径：
+
+| 确认的问题 | 处理 |
+| --- | --- |
+| 资产图鉴按载入快照判断「只看当前地图已用」，未保存的涂刷、替换和实例增删看不到。 | 图鉴和素材浏览器读取同一份工作图用量。只遍历实际瓦片和实例；按瓦片和实例版本复用计数，搜索、切分类时不构造整图快照。 |
+| 有偏移、缩放或差速滚动的层按根格框选，批量替换可能改到画出范围之外；没有启用的目标图集时，弹窗尝试读取未选中的条目。 | 不能用同一套根格时，普通瓦片框选以当前图层坐标为准，复制、剪切、移动和替换共用选区口径。没有目标图集时提示先启用。 |
+| 整块跨图粘贴预览把旧的图名键当成地图身份，层码碰巧相同时预览绕过层名映射，和实际落位不一致。 | 预览和提交均按地图码区分同图与跨图。 |
+| 整图快照为每个有效瓦片额外分配一个去重表；三角格和斜基图层平移时复制全部块键。 | 有效瓦片和未解析瓦片由同一写入口保持互斥，快照直接拼两套行；自绘仅在视口窗口更小时列出窗口的块，否则直接遍历块字典。 |
+| 项目选择器借用宿主状态时各套了一层同名代理，打开清单时还重复给宿主赋值。 | 使用明确的宿主访问和唯一进入项目的入口，删除转发。 |
+
+本批通读完毕：`src/editor.tscn`；`src/canvas/` 的 `canvas_snapshot`、`collision_view`、`editor_state`、`entity_poly_view`、`geometry_draw_tool`、`ref_ops`、`region_ops`、`tile_replace`、`tileset_cache`、`tri_tile_view`；`src/map/` 的 `cell_graph_clip`、`cell_graph_tiles`、`map_convert`、`map_store`、`map_view_data`、`recovery`；`src/project/` 的 `asset_scan`、`document_commit`、`map_generators`、`project_data_check`、`screen_reference_validation`、`spatial_reference_check`；`src/ui/` 的 `map_flow_dialog`、`palette_panel`、`project_picker`、`tile_replace_dialog`；`src/mcp/server.gd`。本批另查过画布和 MCP 的相关调用段，尚未把这些大文件通读登记为完成。
+
+第六批验收：干净导入，170/170 个脚本零诊断、126 个源码脚本编译成功，274 项单测、24 项试点及综合制作、卡牌、网络、屏幕导航四组图形流程全部通过。Windows EXE/PCK 导出成功，未将 `dist/` 打包；导出程序实测 11 个 MCP 工具以及 512×512 密铺地图闭环。日志：`dist/final-audit/working-map-final-source`、`dist/final-audit/working-map-final-package`、`dist/final-audit/working-map-final-mcp`。

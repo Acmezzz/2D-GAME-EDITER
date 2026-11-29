@@ -6,13 +6,14 @@ const MapFormat := preload("res://src/map/map_format.gd")
 
 ## 瓦片差量以磁盘行记录，未解析条目也能原样恢复。
 static func tile_row(cvs, lid: String, tn: TileMapLayer, c: Vector2i):
-	if tn == null or tn.get_cell_source_id(c) == -1:
+	var source := -1 if tn == null else tn.get_cell_source_id(c)
+	if source == -1:
 		var row: Array = cvs.unresolved_tile(lid, c)
 		if row.is_empty():
 			return null
 		return row.duplicate(true)
 	var ac: Vector2i = tn.get_cell_atlas_coords(c)
-	return [c.x, c.y, cvs.asset_of_source(tn.get_cell_source_id(c)), ac.x, ac.y,
+	return [c.x, c.y, cvs.asset_of_source(source), ac.x, ac.y,
 		MapFormat.alt_of_godot(tn.get_cell_alternative_tile(c))]
 
 ## 从原始行构建快照，保留游戏自定义字段。
@@ -86,18 +87,15 @@ static func extract(cvs) -> Dictionary:
 		if lid == "":
 			continue
 		var cells := []
-		var seen_cells := {}
 		for c in tn.get_used_cells():
 			var row = tile_row(cvs, lid, tn, c)
 			if row == null or str(row[2]) == "":
 				continue
 			cells.append(row)
-			seen_cells[c] = true
-		# 保留未解析瓦片，但已重涂的格以新值为准。
+		# write_tile_row clears the previous entry before choosing one of these two stores.
 		var kept: Dictionary = cvs._unresolved_tiles.get(lid, {})
-		for cell in kept:
-			if not seen_cells.has(cell):
-				cells.append(kept[cell].duplicate(true))
+		for row: Array in kept.values():
+			cells.append(row.duplicate(true))
 		tiles[lid] = cells
 	var ccells := []
 	for c in cvs.collision.get_used_cells():
