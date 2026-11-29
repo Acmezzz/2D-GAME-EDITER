@@ -17,7 +17,7 @@ static func field_accepts(field: Dictionary, value: Variant) -> bool:
 		"bool":
 			return value is bool
 		"color":
-			return value is String and value.length() == 7 and value.begins_with("#") and Color.html_is_valid(value)
+			return value is String and value.length() in [7, 9] and value.begins_with("#") and Color.html_is_valid(value)
 		"vector2":
 			return value is Array and value.size() == int(field.get("dims", 2)) and value.all(
 				func(component): return _in_range(field, component))

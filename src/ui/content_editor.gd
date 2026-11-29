@@ -12,7 +12,7 @@ extends RefCounted
 ##      绑定被撤销后暂存行作废，不留孤儿文件。
 ##   3) 实例绑定本身（functions 数组、props 引用值）→ 只改地图内存态，随地图保存；
 ##      改动走 _write_fns，进画布撤销栈。
-## 内容文件不是地图快照的一部分：撤销只回退地图，不回滚已写的内容文件。
+## 已有内容文件与地图分别记录撤销；引用未保存地图目标的内容随地图提交。
 
 const FrameReference := preload("res://src/ui/map_game_preview.gd")
 const Kit := preload("res://src/ui/ui_kit.gd")
@@ -34,7 +34,6 @@ const SessionContext := preload("res://src/ui/session_context.gd")
 const K := preload("res://src/core/constants.gd")
 const INSTANCE_REF_TYPES := ["entity_ref", "map_ref", "edge_ref", "port_ref"]
 
-## 序号圈字符；超出后回落到数字
 const LEFT_W := 220
 const RIGHT_W := 360
 
@@ -76,9 +75,6 @@ var _r_badge: PanelContainer = null
 var _r_body: VBoxContainer = null
 # 表单里需要就地更新的那处：首次改动创建内容后只改 ID 文本，不重建表单（重建会丢焦点）
 var _form_id_edit: LineEdit = null
-## 「+ 添加功能」弹层：控制器级单例，跨 _rebuild_right 复用
-@warning_ignore("unused_private_class_variable")
-
 func _init(host) -> void:
 	app = host
 	_form = ContentForm.new(self)
@@ -413,7 +409,7 @@ var _pending_commits: Array = []
 # ──────────── 数据读取：只从画布实体读，不另存一份 ────────────
 
 func _map_ready() -> bool:
-	return app.map_loaded and app.canvas != null and is_instance_valid(app.canvas)
+	return app.map_loaded and app.canvas != null and app.canvas.is_map_ready()
 
 ## 仅缓存本图实体，场景摆放物不参与内容绑定。
 var _ents_cache: Array = []
@@ -1032,16 +1028,8 @@ func _build_form_block() -> Control:
 	return _form._build_form_block()
 func _resolve_fn(f: Dictionary) -> Dictionary:
 	return _fnbind._resolve_fn(f)
-func _set_parallel(tok: Dictionary, v: bool) -> void:
-	_fnbind._set_parallel(tok, v)
-func _set_trigger(tok: Dictionary, code: String) -> void:
-	_fnbind._set_trigger(tok, code)
-func _set_enabled(tok: Dictionary, v: bool) -> void:
-	_fnbind._set_enabled(tok, v)
 func _delete_fn(i: int) -> void:
 	_fnbind._delete_fn(i)
-func _move_fn(i: int, dir: int) -> void:
-	_fnbind._move_fn(i, dir)
 func _add_fn(fn_id: String) -> void:
 	_fnbind._add_fn(fn_id)
 func _open_lib(i: int) -> void:
@@ -1093,8 +1081,6 @@ func write_content_staged(fn_id: String, cid: String, data: Dictionary, base_dig
 
 func _ensure_failed() -> void:
 	_form._ensure_failed()
-func _refresh_status_only() -> void:
-	_form._refresh_status_only()
 func _open_steps_editor(i: int) -> void:
 	_steps._open_steps_editor(i)
 ## E1：停靠的演出面板跟随视图搬家（内容=三列下方 / 关卡=画布下方）

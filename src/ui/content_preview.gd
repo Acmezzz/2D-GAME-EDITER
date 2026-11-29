@@ -337,60 +337,40 @@ func _draw_tiles(li: int, lid: String, origin: Vector2, s: float, mw: int, mh: i
 	var cvs = host.app.canvas
 	var gs: GridSpace = cvs.tile_grid_for_layer(li)
 	var xf := MapViewData.layer_transform(cvs.map_data, lid)
-	var texs: Array = cvs.atlas_texs
-	for row: Array in _tiles(li, lid):
-		var cell := Vector2i(int(row[0]), int(row[1]))
+	var layer: TileMapLayer = cvs.layer_tiles[li]
+	var custom: bool = cvs.uses_custom_tile_view(li)
+	for row: Array in _tiles(li, layer):
+		var cell: Vector2i = row[0]
 		if not gs.cell_in_map(cell, mw, mh):
 			continue
-		var pts := gs.cell_polygon(cell)
+		var tex: Texture2D = cvs.atlas_texs[row[1]]
+		var cell_size: Vector2i = row[2]
+		var alt: int = row[4]
+		var pts: PackedVector2Array
+		if custom:
+			pts = TriTileView.tile_polygon(gs, cell, cell_size)
+		else:
+			var draw_size := Vector2(cell_size.y, cell_size.x) if alt & MapFormat.TILE_ROT90 else Vector2(cell_size)
+			var top := layer.map_to_local(cell) - draw_size * 0.5
+			pts = PackedVector2Array([top, top + Vector2(draw_size.x, 0), top + draw_size, top + Vector2(0, draw_size.y)])
+		var uv := TriTileView.tri_uvs(pts, row[3], cell_size, tex.get_size(), alt)
 		for i in pts.size():
 			pts[i] = origin + (xf * pts[i]) * s
-		var aid := str(row[2])
-		var source: int = cvs.source_of_asset(aid)
-		var tex: Texture2D = texs[source] if source >= 0 and source < texs.size() else null
-		var cell_size := Vector2(cvs.asset_cell(aid))
-		if tex == null or cell_size.x <= 0.0 or cell_size.y <= 0.0:
-			draw_colored_polygon(pts, Th.MAP_TERRAIN)
-			continue
-		var atlas := Vector2i(int(row[3]), int(row[4]))
-		var alt := int(row[5]) if row.size() >= 6 else 0
-		var uv := TriTileView.tri_uvs(pts, atlas, cell_size, tex.get_size(), alt)
-		if uv.size() == pts.size():
-			var colors := PackedColorArray()
-			colors.resize(pts.size())
-			colors.fill(Color.WHITE)
-			draw_polygon(pts, colors, uv, tex)
+		draw_colored_polygon(pts, Color.WHITE, uv, tex)
 
-## 预览用的瓦片列表，统一为 [x, y, 资产id, ax, ay, alt]（按层栈下标取）。
-## 首选画布实时 TileMapLayer（编辑中的改动立刻反映），图层不可用时退回 map_data 数组。
-## alt 必须一起带出来：多边形分支要把它贴在切片 UV 里，丢了就等于预览里看不见翻转/转置。
-func _tiles(li: int, layer_id: String) -> Array:
-	if not host._map_ready():
-		return []
-	var rev := [host.app.canvas.get_instance_id(), host.app.canvas.tile_rev]
+## 缓存活图瓦片的格号、图集来源、切片尺寸、图集坐标和变换位。
+func _tiles(li: int, layer: TileMapLayer) -> Array:
+	var cvs = host.app.canvas
+	var rev := [cvs.get_instance_id(), cvs.tile_rev]
 	if _tiles_rev.get(li, []) == rev:
 		return _tiles_cache.get(li, [])
 	var out: Array = []
-	var stack: Array = host.app.canvas.layer_tiles
-	var layer: TileMapLayer = stack[li] if li >= 0 and li < stack.size() else null
-	if layer != null and is_instance_valid(layer):
-		for c in layer.get_used_cells():
-			var ac: Vector2i = layer.get_cell_atlas_coords(c)
-			if ac == Vector2i(-1, -1):
-				continue
-			var aid: String = host.app.canvas.asset_of_source(layer.get_cell_source_id(c))
-			if aid == "":
-				continue
-			out.append([c.x, c.y, aid, ac.x, ac.y,
+	for c in layer.get_used_cells():
+		var source := layer.get_cell_source_id(c)
+		var aid: String = cvs.asset_of_source(source)
+		if aid != "":
+			out.append([c, source, cvs.asset_cell(aid), layer.get_cell_atlas_coords(c),
 				MapFormat.alt_of_godot(layer.get_cell_alternative_tile(c))])
-	else:
-		var tiles: Dictionary = host.app.canvas.map_data.get("tiles", {})
-		for raw in tiles.get(layer_id, []):
-			if not (raw is Array) or (raw as Array).size() < 5:
-				continue
-			var a: Array = raw
-			out.append([int(a[0]), int(a[1]), str(a[2]), int(a[3]), int(a[4]),
-				int(a[5]) if a.size() >= 6 else 0])
 	_tiles_cache[li] = out
 	_tiles_rev[li] = rev
 	return out

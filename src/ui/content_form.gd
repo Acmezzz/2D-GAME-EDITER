@@ -643,8 +643,6 @@ func _content_conflict(cid: String) -> void:
 ## undo 只写回那一个文件，盘上被外部改过则拒绝覆盖。
 ## 连续控件只在失焦/回车提交。
 func _set_field(i: int, fn_id: String, key: String, value, expected: Dictionary, check_pair: Callable) -> bool:
-	if value is String:
-		value = (value as String).strip_edges()
 	if key == "" or fn_id == "":
 		return false
 	var cid := _ensure_content(i)

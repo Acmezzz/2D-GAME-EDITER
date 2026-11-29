@@ -101,3 +101,27 @@
 性能样本：24 张地图，每张 9,216 格，三种查询的冷调用为 0.82–1.07 秒、暖调用为 0.10–0.13 秒；样本不代表所有项目。原始日志：`dist/final-audit/profile/query.log`。
 
 验收：170/170 脚本零诊断、126 个源码脚本编译、275 项单测、24 项试点和四组图形流程通过。Windows EXE/PCK 导出后运行 11 个 MCP 工具和 512×512 密铺地图闭环；导出日志未包含 `dist/` 资源。日志：`dist/final-audit/input-release-source`、`dist/final-audit/input-release-workflow`、`dist/final-audit/input-release-package`、`dist/final-audit/input-release-mcp`。
+
+第九批复核内容表单、实例编排和定位预览：
+
+| 确认的问题 | 处理 |
+| --- | --- |
+| 实例内容保存时统一裁掉字符串首尾空白，改变已输入的分段、缩进和一部分选择值。 | 由控件决定是否规范化。多行文本原样落盘，单行输入沿用原规则，选择值按声明保存。 |
+| 字段颜色拾取器能改透明度，序列化却只写 RGB。 | 非不透明值存 `#rrggbbaa`，不透明值继续存 `#rrggbb`。内容和图层样式接受两种长度；同步游戏侧协议。 |
+| 内容页把大尺寸瓦片压入格轮廓，等距、六边或旋转的定位预览可能画错。 | 自绘图层复用主画布多边形；原生图层按实际格中心、切片尺寸和转置取贴图范围。预览直接缓存活图的瓦片来源与变换，移除未使用的快照回退。 |
+| 批量追加编排到带旧继承行的同类型实例后，新增行使原本唯一的继承行变得不可辨认。 | 批量追加和单条添加复用重复功能的身份补齐。确认原继承行后写入独立绑定标识；已歧义的继承行保持原样。 |
+
+本批补登记：`map/cell_graph`；`content/clone_plan`、`content/ref_fields`、`content/rel_graph`、`content/content_value_validation`；`project/game_preview`、`project/manifest_validation`、`project/reference_index`、`project/reference_usage`、`project/screen_layout`、`project/world_layout`；`ui/cell_graph_editor`、`ui/content_editor`、`ui/content_form`、`ui/content_preview`、`ui/content_usage_dialog`、`ui/editor_layout`、`ui/field_widgets`、`ui/fn_bind`、`ui/map_file`、`ui/map_game_preview`、`ui/map_generator_dialog`、`ui/mcp_draft_review`、`ui/popups`、`ui/project_content_library`、`ui/project_shell`、`ui/reference_view_library`、`ui/rel_graph_view`、`ui/screen_layout_canvas`、`ui/screen_layout_form`、`ui/steps_panel`、`ui/timeline_audio_preview`、`ui/timeline_view`、`ui/top_bar_nav`、`ui/ui_kit`、`ui/ui_theme`、`ui/viewport_library`、`ui/world_layout_editor`。
+
+逐文件完成覆盖：应用入口 1、资产 4、画布 19、内容 18、核心 2、地图 14、MCP 5、项目 19、界面 44，共 126 个 GDScript 文件，加 `src/editor.tscn`。与实际文件清单逐一对照。相对基线，`src/` 净减少 440 行（新增 1,026，删除 1,466）；去掉的是重复查找和转发、未使用分支以及多余的全量操作。保留 ID 和文件边界，编辑器负责制作数据；游戏运行行为及实景渲染仍由项目提供。
+
+架构上的收尾判断：
+
+- 画布自身负责输入、坐标和活图状态；画幅、图组和游戏帧明确使用自己的坐标约定。把重复几何或交互合回已有入口，比把所有视图做成同一套节点更直接。工作图和游戏实景分别有验收用例。
+- 地图、内容和清单各有保存边界；需要同时发布时经文档提交汇合。保留写盘前的身份核对、基线检查和恢复路径，它们分别处理错对象、外部覆盖和中断后的续存。
+- 交互瓶颈优先去掉重复读盘、重复构造快照和不用重绘的部分。地图仍为 JSON；查询使用摘要跳过不变地图的解码，512×512 的测试证明这一规模可运行，不代表任意地图体量都没有瓶颈。
+- 作品的运行表现取决于游戏侧声明和实现。验收覆盖编辑、保存、重开、预览、试玩和 MCP 操作；只读定位图不承担 Shader、游戏相机和全部运行时排序的还原，这些由实景接口和试玩验证。
+
+最终验收（Windows，Godot 4.7.2）：干净导入，170/170 脚本零诊断，126 个源码脚本编译成功，275 项单测、24 项试点、综合制作／卡牌／网络／屏幕导航四组图形流程全部通过。新增回归从实例表单写入后回读多行文本和颜色透明度；从编排画布追加旧绑定并检查独立身份；实拍比较正交与等距原生瓦片和内容预览的贴图范围。首次预览回归的截图坐标越出测试窗口，改为独立视口后重跑整套验收通过。
+
+最终 Windows EXE/PCK 导出成功，日志确认没有打包 `dist/`。导出程序实跑 11 个 MCP 工具；512×512 密铺地图的生成、草稿画面、图组拾取、发布与回读均通过。原始日志和包在 `dist/final-audit/accept-source`、`dist/final-audit/accept-package`、`dist/final-audit/accept-mcp`。在本轮源码与验证范围内，没有留下已确认且阻止发布的问题。

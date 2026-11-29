@@ -270,7 +270,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			var cp := ColorPickerButton.new()
 			cp.color = Color(str(value) if str(value).begins_with("#") else "#ffffff")
 			cp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var read_color := func(): return "#%s" % cp.color.to_html(false)
+			var read_color := func(): return "#" + cp.color.to_html(cp.color.a8 != 255)
 			var push := _value_commit(read_color, read_color.call(), on_set)
 			cp.color_changed.connect(func(_c: Color): push.call())
 			return {"ctl": cp, "commit": push}

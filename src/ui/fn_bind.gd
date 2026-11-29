@@ -368,6 +368,7 @@ func _copy_bindings() -> void:
 		return
 	var from := _current_spr()
 	var source := _current_fns().duplicate(true)
+	var mounts := _mount_codes()
 	var current: Callable = app._map_file_ctrl.document_guard(false)
 	var shell: Dictionary = app._popup_body("追加这组绑定",
 		"同图、同资产的实例可复用这组绑定。已有的单次功能会跳过；内容 ID 继续共享。", true)
@@ -403,9 +404,18 @@ func _copy_bindings() -> void:
 		var count := 0
 		for node in nodes:
 			var rows: Array = node.functions.duplicate(true)
+			var initial_size := rows.size()
 			for original in source:
-				var fn_id := FunctionDecls.fn_id_of(manifest, original.fn)
-				if fn_id == "" or (not FunctionDecls.is_repeatable(manifest, fn_id) and rows.any(func(r): return r.fn == original.fn)):
+				var code: String = original.fn
+				var fn_id := FunctionDecls.fn_id_of(manifest, code)
+				if fn_id == "":
+					continue
+				if FunctionDecls.is_repeatable(manifest, fn_id):
+					var mounted := FunctionDecls.mounted_index(rows, code) if mounts.has(code) else -1
+					if mounted == -2:
+						continue
+					_identify_repeatable_rows(rows, code, mounted)
+				elif rows.any(func(r): return r.fn == code):
 					continue
 				var row: Dictionary = original.duplicate(true)
 				row.erase("mounted")
@@ -413,7 +423,8 @@ func _copy_bindings() -> void:
 				row["order"] = rows.size() + 1
 				rows.append(row)
 				count += 1
-			node.functions = rows
+			if rows.size() != initial_size:
+				node.functions = rows
 		if count > 0:
 			if history.get("ok", false):
 				app.canvas._undo_history_ctrl.inst_commit(history.rows)
@@ -453,6 +464,13 @@ func _fn_index_of(fns: Array, tok: Dictionary) -> int:
 
 func _mount_state(fns: Array, code: String) -> int:
 	return FunctionDecls.mounted_index(fns, code) if _mount_codes().has(code) else -1
+
+func _identify_repeatable_rows(fns: Array, code: String, mounted: int) -> void:
+	if mounted >= 0:
+		fns[mounted]["mounted"] = true
+	for row in fns:
+		if row.get("fn") == code and row.get("bindingId", "") == "":
+			row["bindingId"] = FunctionDecls.new_binding_id(fns)
 
 func _choose_mount(tok: Dictionary) -> void:
 	if not commit():
@@ -578,11 +596,7 @@ func _add_fn(fn_id: String, after := -1, trigger := "") -> void:
 		return
 	var fns := _current_fns().duplicate(true)
 	var repeatable := FunctionDecls.is_repeatable(manifest, fn_id)
-	var matching := []
-	for i in fns.size():
-		if fns[i] is Dictionary and str(fns[i].get("fn", "")) == code:
-			matching.append(i)
-	if not repeatable and not matching.is_empty():
+	if not repeatable and fns.any(func(row): return row.get("fn") == code):
 		return
 	var mounted := _mount_state(fns, code)
 	if mounted == -2:
@@ -590,11 +604,7 @@ func _add_fn(fn_id: String, after := -1, trigger := "") -> void:
 		return
 	var next := {"fn": code, "content": "", "name": "", "order": fns.size() + 1, "parallel": false}
 	if repeatable:
-		if mounted >= 0:
-			fns[mounted]["mounted"] = true
-		for i in matching:
-			if str(fns[i].get("bindingId", "")) == "":
-				fns[i]["bindingId"] = FunctionDecls.new_binding_id(fns)
+		_identify_repeatable_rows(fns, code, mounted)
 		next["bindingId"] = FunctionDecls.new_binding_id(fns)
 	if trigger != "":
 		next["trigger"] = trigger

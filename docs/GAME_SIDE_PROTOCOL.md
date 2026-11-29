@@ -424,7 +424,7 @@ UTF-8 `map.json`（最多 64 MiB），再按通用协议写 `result.json`；此�
 ```
 
 地图及图组绘制文档的 `meta.layers[]` 可存 `"visualStyle":{"id":"water","params":{"speed":1.8}}`。
-`params` 以字段 ID 为键，只覆盖该层需要调整的参数。字段支持 `bool`、`int`、`float`、`range`、`color`（`#rrggbb`）、`vector2`（可声明 `dims:3`）及有静态 `options` 的单选。缺省项由游戏采用声明默认值；有必要时明确提供 `default`，确保预览控件与正式渲染一致。未设置样式的层沿用游戏的默认渲染。
+`params` 以字段 ID 为键，只覆盖该层需要调整的参数。字段支持 `bool`、`int`、`float`、`range`、`color`（`#rrggbb`，带透明度时为 `#rrggbbaa`）、`vector2`（可声明 `dims:3`）及有静态 `options` 的单选。缺省项由游戏采用声明默认值；有必要时明确提供 `default`，确保预览控件与正式渲染一致。未设置样式的层沿用游戏的默认渲染。
 样式只描述视觉。游戏按 ID 应用材质或其他效果，在实景中使用相同的渲染规则和请求的采样时间。若只想影响同一地图的一部分，把对应瓦片或场景摆放物放在独立图层；游戏仍可自行按资产 ID 或实例参数选择更细的材质。
 
 **执行层面与层无关**——不同层的实体照常交互、不需要任何特殊代码；游戏侧逻辑管线不读图层，
@@ -674,7 +674,7 @@ UTF-8 `map.json`（最多 64 MiB），再按通用协议写 `result.json`；此�
 | input | `string` | LineEdit，回车/失焦提交并 strip_edges；`multiline: true` 则 TextEdit（失焦提交） |
 | input | `int` / `float` | SpinBox（步进 1.0 / 0.1，`min`/`max` 可声明），失焦/回车提交 |
 | input | `bool` | CheckBox，即时写盘 |
-| input | `color` | ColorPickerButton，值存 `"#rrggbb"` 字符串 |
+| input | `color` | ColorPickerButton；不透明存 `"#rrggbb"`，带透明度存 `"#rrggbbaa"` |
 | input | `vector2` | N 个 SpinBox，N = 声明 `dims`（`2` 缺省 / `3`，其它值按 2 处理），值存 `[x, y]` 或 `[x, y, z]` 数组，失焦提交 |
 | input | `range` | HSlider + SpinBox，`min`/`max`/`step` 可声明，值存数字 |
 | input | `asset_ref` | 资产下拉：`assetKind`（scene/entity）+ 可选 `of: "id,id"` 过滤，值存资产 id |

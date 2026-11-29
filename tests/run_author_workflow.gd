@@ -436,6 +436,9 @@ func run():
 	check(tile_art.save_png(project.path_join("terrain.png")) == OK, "write terrain atlas")
 	tile_art.fill(Color("#a98861"))
 	check(tile_art.save_png(project.path_join("terrain-alt.png")) == OK, "write replacement atlas")
+	var tall_tile := Image.create(16, 32, false, Image.FORMAT_RGB8)
+	tall_tile.fill(Color("#db653b"))
+	check(tall_tile.save_png(project.path_join("tall-terrain.png")) == OK, "write tall atlas slice")
 	var manifest := {"_dir": project, "_maps_dir": project.path_join("maps"), "projectName": "Workflow",
 		"cellGraphEdgeTypes": {"stairs": {"name": "Stairs", "fields": [
 			{"id": "cost", "kind": "input", "type": "int", "min": 1, "default": 9}]}},
@@ -499,6 +502,7 @@ func run():
 			{"id": "button-art", "kind": "scene", "shape": "image", "texture": "button.png"},
 			{"id": "terrain", "kind": "scene", "shape": "tile", "atlas": "terrain.png", "cell": 16},
 			{"id": "terrain-alt", "kind": "scene", "shape": "tile", "atlas": "terrain-alt.png", "cell": 16},
+			{"id": "tall-terrain", "kind": "scene", "shape": "tile", "atlas": "tall-terrain.png", "cell": [16, 32]},
 			{"id": "resize-zone", "kind": "entity", "code": "RZON", "anchor": "bottom_center",
 				"visual": {"mode": "rect"}, "sizeFields": ["w", "h"]},
 			{"id": "free-ramp", "kind": "entity", "code": "RAMP", "visual": {"type": "poly"}},
@@ -1637,6 +1641,7 @@ func run():
 	await author_long_timeline(app, manifest)
 	await author_side_view_parallax(app, manifest)
 	await author_camera_culling(app, manifest)
+	await author_content_map_tiles(app, manifest)
 	await author_signal_room(app, project + "-signal")
 	print("WORKFLOW-DONE failures=", failures)
 	quit(1 if failures else 0)
@@ -1808,6 +1813,43 @@ func author_camera_culling(app, manifest: Dictionary) -> void:
 	await canvas.load_data(map, "Unresolved tiles")
 	check(canvas.has_content(), "unresolved tiles still prevent an in-place map projection change")
 	viewport.queue_free()
+
+func author_content_map_tiles(app, manifest: Dictionary) -> void:
+	var cell := Vector2i(4, 4)
+	for test in [["orthogonal", 0, Vector2(0, -12)], ["isometric", 5, Vector2(12, 0)]]:
+		var name_: String = "preview-tile-" + test[0]
+		var map := Maps.new_map(name_, 10, 10, test[0])
+		map.tiles[map.meta.layers[0].id] = [[cell.x, cell.y, "tall-terrain", 0, 0, test[1]]]
+		check(Maps.write(manifest, name_, map), "save a tall tile for the preview fixture")
+		app._set_mode("map")
+		await app._load_map_file(Maps.path_for(manifest, name_))
+		var canvas: EditorCanvas = app.canvas
+		var layer: TileMapLayer = canvas.layer_tiles[0]
+		var point: Vector2 = layer.map_to_local(cell) + test[2]
+		canvas.cam_pos = layer.map_to_local(cell)
+		canvas.zoom = 2.0
+		canvas._update_cam()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var viewport := canvas.get_viewport()
+		var main_pixel := Vector2i((viewport.canvas_transform * point).round())
+		check(viewport.get_texture().get_image().get_pixelv(main_pixel).to_html(false) == "db653b",
+			"the native layer shows the atlas outside the grid cell: " + name_)
+		var local_view := SubViewport.new()
+		local_view.world_2d = World2D.new()
+		local_view.size = Vector2i(320, 240)
+		local_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		root.add_child(local_view)
+		var preview: Control = preload("res://src/ui/content_preview.gd").new(app.project_shell.content_editor)
+		preview.size = Vector2(local_view.size)
+		local_view.add_child(preview)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var scale_px: float = preview._scale()
+		var local: Vector2 = preview._origin(scale_px) + point * scale_px
+		check(local_view.get_texture().get_image().get_pixelv(Vector2i(local.round())).to_html(false) == "db653b",
+			"content preview uses the native art footprint: " + name_)
+		local_view.queue_free()
 
 func author_long_timeline(app, manifest: Dictionary) -> void:
 	var short := TimelineView.new()
@@ -2094,7 +2136,10 @@ func author_record_reference_scope(app) -> void:
 func author_filtered_content_library(app, manifest: Dictionary) -> void:
 	var name_ := "content-library-regression"
 	var map := Maps.new_map(name_, 8, 8)
-	map.objects = [{"asset": "switch", "code": "LIBA", "x": 2, "y": 2, "layer": map.meta.layers[0].id}]
+	var layer: String = map.meta.layers[0].id
+	map.objects = [{"asset": "switch", "code": "LIBA", "x": 2, "y": 2, "layer": layer},
+		{"asset": "switch", "code": "LIBB", "x": 3, "y": 2, "layer": layer,
+			"functions": [{"fn": "REAC", "content": "", "name": "", "order": 1}]}]
 	check(Maps.write(manifest, name_, map), "create the content library regression map")
 	await app._load_map_file(Maps.path_for(manifest, name_))
 	app._set_mode("content")
@@ -2136,7 +2181,9 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 	var map_field := {"id": "reference_map", "code": "LRMP", "kind": "choice", "source": "map"}
 	var target_field := {"id": "reference_target", "code": "LRTG", "kind": "choice",
 		"source": "entity_inst:door", "mapField": "reference_map"}
-	app.manifest.functions.reaction.fields.append_array([map_field, target_field])
+	app.manifest.functions.reaction.fields.append_array([map_field, target_field,
+		{"id": "formatted", "code": "FMTD", "kind": "input", "type": "string", "multiline": true},
+		{"id": "tint", "code": "TINT", "kind": "input", "type": "color"}])
 	app.manifest.steps.audit_reference = {"name": "Reference regression", "code": "AREF", "fields": [
 		map_field.merged({"code": "SRMP"}, true), target_field.merged({"code": "SRTG"}, true)]}
 	var map_code: String = Maps.read(manifest, "flow_stage").meta.code
@@ -2181,6 +2228,28 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 	check(editor.commit_fields() and editor.read_content_staged("reaction", bound_id).steps[0].get("at") == 3.125,
 		"saving while the step start field still has focus includes its typed time")
 	editor._steps._steps_pop.hide()
+	var formatted := "\n  First line\n    Second line\n"
+	var text_input: TextEdit = collect(editor._form_block, "TextEdit").front()
+	text_input.text = formatted
+	var color_input: ColorPickerButton = collect(editor._form_block, "ColorPickerButton").front()
+	color_input.color = Color("#20406080")
+	color_input.color_changed.emit(color_input.color)
+	check(await app._on_save(), "publish the instance form values")
+	var fields: Dictionary = Store.read(manifest, "reaction", bound_id).get("fields", {})
+	check(fields.get("FMTD") == formatted and fields.get("TINT") == "#20406080",
+		"the instance form persists the exact multiline text and the visible color alpha")
+	var target: EntityNode = app.canvas.entity_by_code("LIBB")
+	check(not target.functions[0].has("mounted"), "destination starts with a legacy unmarked inherited row")
+	press(editor.root, "追加全部绑定到其他实例…")
+	popup = _visible_popup(app)
+	list = collect(popup, "ItemList").front()
+	list.select(0)
+	press(popup, "追加到所选实例")
+	check(target.functions.size() == 2 and target.functions[0].get("mounted") == true
+		and not target.functions[1].get("mounted", false) and target.functions[1].content == bound_id
+		and target.functions[0].get("bindingId", "") != ""
+		and target.functions[0].bindingId != target.functions[1].bindingId,
+		"batch append preserves the legacy inherited row and gives the independent copy its own identity")
 
 func author_save_identity_race(app, manifest: Dictionary) -> void:
 	var name_ := "save-identity-race"
