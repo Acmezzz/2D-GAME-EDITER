@@ -69,6 +69,7 @@ operations 的每个对象包含 op。写入数据时，字段、步骤、触发
 
 - 截编辑器：panel 可选 map、assets、content、groups、screens、world、viewports、startup、flow、library、playtest、timeline。map 可指定地图码、instance 可聚焦关卡或内容中的实体；屏幕用 view；演出给 function、content，time 移动编辑器时间轴播放头。已经打开的其它编辑器窗口可直接用 window、popup 或 tree/control 查看。临时读草稿画布用 target:"draft_map"、draft 和 map，不替换当前人工编辑的地图；可指定 camera:{center:[x,y],zoom:数值} 和画幅。
 - 游戏实景由游戏的 preview 声明提供。mapFrame 传 map；screenLayout 传 view；timelineFrame 传 function/content，也可加 map、instance、binding。图组快照随地图上下文一起传给渲染器。worldFrame 使用世界布局。游戏可在画面里提供可回填的拾取区域，结果中包含三角形、目标 ID、局部坐标和遮挡信息。playtestFrame 是游戏提供的离线取样接口，与正在运行的游戏画面分开。
+- 游戏渲染的请求 JSON 和地图生成器返回的 `map.json` 各可达 64 MiB。这个上限用于编辑器和游戏渲染进程之间的文件，MCP 的 HTTP 请求大小不随之改变。大量瓦片用 `query_content` 的 `kind: "tiles"` 分页或按区域查询。
 - 试玩入口的 target：地图 {map} 或 {map,inst,port}，内容 {function,content} 或 {function,content,contentMap}，屏幕 {view}。默认使用正式内容；现有屏幕草稿试玩协议允许传 draft 捕获该屏幕快照，其余内容仍来自正式数据。其它未发布地图或演出可先用预览查看。status 返回游戏实际提供的加载回执。
 - 试玩实时截图为可选扩展。游戏若需要支持，应声明 playtest.report:true 和 playtest.captureFrames:true。游戏在现有 --editor-playtest= 参数解出回执 path 和 token 后，监听同目录的 <回执名去掉.json>.frame.request.json。请求形状为 {version:1,token,id,width,height,result}。核对 token，按指定画幅获取**本次运行**画面，先写临时 PNG 后改名到请求的 result 路径。编辑器读取后清理请求和结果。不接入扩展时，其它试玩和离线预览照常可用。
 

@@ -6,9 +6,10 @@ const FramePicks := preload("res://src/project/frame_picks.gd")
 const VERSION := 1
 const MAX_EDGE := 4096
 const MAX_PIXELS := 8 * 1024 * 1024
-const MAX_REQUEST := 4 * 1024 * 1024
+# Keep the same budget for a generated map and the snapshots sent back for rendering.
+const MAX_JSON_MIB := 64
+const MAX_JSON := MAX_JSON_MIB * 1024 * 1024
 const MAX_PNG := 36 * 1024 * 1024
-const MAX_MAP := 4 * 1024 * 1024
 const GENERATE_MAP := "generateMap"
 const MAX_REPORT := 4096
 const TIMEOUT_MS := 12000
@@ -76,9 +77,9 @@ static func render(tree: SceneTree, manifest: Dictionary, capability: String, su
 	if capability == "screenLayout":
 		request.viewport["id"] = layout_profile
 	var data := JSON.stringify(request).to_utf8_buffer()
-	if data.size() > MAX_REQUEST:
+	if data.size() > MAX_JSON:
 		_cleanup(dir)
-		return _failed("预览快照超过 4 MiB。")
+		return _failed("预览请求超过 %d MiB（含地图、图组、清单和暂存内容）。" % MAX_JSON_MIB)
 	var request_path := dir.path_join("request.json")
 	var file := FileAccess.open(request_path, FileAccess.WRITE)
 	if file == null:
@@ -129,9 +130,9 @@ static func _read_result(dir: String, token: String, viewport: Vector2i, capabil
 	if report.get("status") != "ready":
 		return _failed("游戏预览回执状态无效。")
 	if capability == GENERATE_MAP:
-		var map_bytes := _read_bounded(dir.path_join("map.json"), MAX_MAP)
+		var map_bytes := _read_bounded(dir.path_join("map.json"), MAX_JSON)
 		return {"map_text": map_bytes.get_string_from_utf8()} if not map_bytes.is_empty() and not 0 in map_bytes \
-			else _failed("游戏未返回有效大小的 map.json（最多 4 MiB）。")
+			else _failed("游戏未返回有效的 map.json（最多 %d MiB）。" % MAX_JSON_MIB)
 	var png := _read_bounded(dir.path_join("frame.png"), MAX_PNG)
 	if not _matches_png_size(png, viewport):
 		return _failed("游戏未返回符合请求画幅的 PNG。")

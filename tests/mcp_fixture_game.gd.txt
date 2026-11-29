@@ -43,17 +43,42 @@ func _preview(path: String) -> void:
 	var directory := path.get_base_dir()
 	var subject: Dictionary = request.subject
 	if request.capability == "generateMap":
+		var dense: bool = subject.generator == "dense"
 		var meta := {"code": subject.target.code, "name": subject.target.name,
-			"w": int(subject.parameters.width), "h": 12, "layers": [{"id": "DRAW", "name": "Generated", "visible": true}]}
-		_write(directory.path_join("map.json"), {"version": subject.target.version, "meta": meta, "tiles": {}, "objects": [], "collision": [], "spawn": [0, 0]})
+			"w": 512 if dense else int(subject.parameters.width), "h": 512 if dense else 12,
+			"layers": [{"id": "DRAW", "name": "Generated", "visible": true}]}
+		var tiles := {}
+		if dense:
+			var cells := []
+			for y in 512:
+				for x in 512:
+					cells.append([x, y, "floor", 0, 0, 0])
+			tiles["DRAW"] = cells
+		_write(directory.path_join("map.json"), {"version": subject.target.version, "meta": meta, "tiles": tiles, "objects": [], "collision": [], "spawn": [0, 0]})
 	else:
 		var image := Image.create_empty(int(request.viewport.w), int(request.viewport.h), false, Image.FORMAT_RGB8)
 		var moment: Dictionary = subject.get("time", {})
 		var color := Color("0090aa") if float(moment.get("seconds", 0.0)) < 0.5 else Color("f02050")
+		var map: Dictionary = subject.get("map", {})
+		var targets := {"map": map.get("meta", {}).get("code", "")}
+		if request.capability == "mapFrame" and map.get("meta", {}).get("name") == "密铺地图":
+			var tiles: Array = map.tiles["DRAW"]
+			var overlays: Array = subject.eventDrawings
+			var last: Array = tiles.back()
+			var valid: bool = tiles.size() == 512 * 512 and last[0] == 511 and last[1] == 511 and last[2] == "floor" \
+				and overlays.size() == 1 and overlays[0].drawOrder == 4 and overlays[0].data.objects.size() == 1
+			if not valid:
+				_write(directory.path_join("result.json"), {"version": 1, "token": request.token,
+					"status": "error", "message": "Invalid dense snapshot: %d tiles, last %s, %d groups." % [
+						tiles.size(), JSON.stringify(last), overlays.size()]})
+				get_tree().quit()
+				return
+			targets["entity"] = overlays[0].data.objects[0].code
+			color = Color("359048") if map.spawn[0] == 510 and map.spawn[1] == 511 else Color("5a5378")
 		image.fill(color)
 		image.save_png(directory.path_join("frame.png"))
 		_write(directory.path_join("picks.json"), {"version": 1, "token": request.token, "regions": [
-			{"screen": [[0, 0], [80, 0], [0, 80]], "targets": {"map": subject.get("map", {}).get("meta", {}).get("code", "")}}]})
+			{"screen": [[0, 0], [80, 0], [0, 80]], "targets": targets}]})
 	_write(directory.path_join("result.json"), {"version": 1, "token": request.token, "status": "ready"})
 	get_tree().quit()
 

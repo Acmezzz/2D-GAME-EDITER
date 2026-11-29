@@ -39,7 +39,8 @@ def fixture(base, godot):
             "generateMap", "mapFrame", "worldFrame", "screenLayout", "timelineFrame", "playtestFrame"],
             "args": ["--headless", "--path", str(base), "--"]},
         "mapGenerators": {"room": {"fields": [
-            {"id": "width", "kind": "input", "type": "int", "min": 8, "max": 30, "default": 12}]}},
+            {"id": "width", "kind": "input", "type": "int", "min": 8, "max": 30, "default": 12}]},
+            "dense": {}},
         "playtest": {"executable": godot, "args": ["--path", str(base), "--rendering-method", "gl_compatibility",
                                                    "--audio-driver", "Dummy", "--resolution", "300x200", "--"],
                      "projectEntry": True, "mapEntry": True, "viewEntry": True, "viewDraft": True,
@@ -301,6 +302,34 @@ def run(editor, godot, logs):
                 png(media[0], "published-canvas")
                 live = call("query_content", kind="live_map")[0]["data"]
                 assert live["meta"]["code"] == board and any(row["code"] == ids["$terminal"] for row in live["objects"])
+                dense = call("manage_draft", action="create", name="密铺图验收")[0]["id"]
+                generated, _ = call("generate_map", draft=dense, revision=0, generator="dense", name="密铺地图")
+                dense_map = generated["map"]
+                painted, _ = call("apply_changes", draft=dense, revision=generated["revision"], operations=[
+                    {"op": "map.create", "as": "dense_overlay", "name": "密铺图组", "width": 16, "height": 16},
+                    {"op": "layer.put", "map": "$dense_overlay", "as": "dense_layer", "data": {"name": "图组前景"}},
+                    {"op": "instance.put", "map": "$dense_overlay", "as": "dense_marker",
+                     "data": {"asset": "terminal", "layer": "$dense_layer", "x": 4, "y": 4}},
+                    {"op": "group.put", "data": {
+                        "name": "密铺图前景", "drawingMap": "$dense_overlay", "maps": [dense_map], "drawOrder": 4}},
+                ])
+                options = {"capability": "mapFrame", "map": dense_map, "width": 180, "height": 120}
+                _, before = call("render_preview", draft=dense, **options)
+                changed, _ = call("apply_changes", draft=dense, revision=painted["revision"], operations=[
+                    {"op": "map.patch", "map": dense_map, "data": {"spawn": [510, 511]}}])
+                render, after = call("render_preview", draft=dense, **options)
+                assert render["frames"][0]["picks"][0]["targets"] == {
+                    "map": dense_map, "entity": painted["aliases"]["$dense_marker"]}, render
+                assert png(before[0], "dense-before", (180, 120)) != png(after[0], "dense-draft", (180, 120))
+                dense_file = game / "maps/密铺地图.json"
+                assert not dense_file.exists()
+                assert call("publish", draft=dense, revision=changed["revision"])[0]["published"]
+                assert dense_file.stat().st_size > 4 * 1024 * 1024
+                tiles, _ = call("query_content", kind="tiles", map=dense_map, layer="DRAW", offset=512 * 512 - 1)
+                assert tiles["total"] == 512 * 512 and tiles["items"] == [[511, 511, "floor", 0, 0, 0]], tiles
+                _, published_frame = call("render_preview", **options)
+                assert png(published_frame[0], "dense-published", (180, 120)) == base64.b64decode(after[0]["data"])
+                print("DENSE-MAP 512x512 generate=ok draft_render=ok group_pick=ok publish_reopen=ok", flush=True)
                 popups = {"groups": "groups", "screens": "screens", "world": "world", "viewports": "viewports",
                           "startup": "startup", "flow": "flow", "library": "library", "playtest": "playtest-settings"}
                 for panel, name in popups.items():

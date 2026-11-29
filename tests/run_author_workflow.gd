@@ -2713,7 +2713,7 @@ func author_visual_style(app, manifest: Dictionary) -> void:
 
 func author_frame_picks(app, manifest: Dictionary) -> void:
 	var map := Maps.new_map("frame_pick", 10, 10, "orthogonal")
-	var destination := Maps.new_map("frame_pick_destination", 10, 10, "orthogonal")
+	var destination := Maps.new_map("frame_pick_destination", 512, 512, "orthogonal")
 	var destination_code: String = destination.meta.code
 	var primary: String = map.meta.layers[0].id
 	var upper: String = map.meta.layers[1].id
@@ -2872,13 +2872,22 @@ func author_frame_picks(app, manifest: Dictionary) -> void:
 	check(source_switch.props.target == previous, "the wire reconnects to the transformed port on the upper layer")
 	destination.objects = [{"asset": "door", "code": "DIST", "layer": destination.meta.layers[0].id, "x": 1, "y": 1}]
 	destination.meta.cellGraph = {"cells": [{"id": "arrival", "polygon": [[55, 54], [70, 54], [60, 68]], "neighbors": []}]}
-	check(Maps.write(manifest, "frame_pick_destination", destination), "save the map used by the paired port")
+	var dense_tiles := []
+	for y in 512:
+		for x in 512:
+			dense_tiles.append([x, y, "terrain", 0, 0, 0])
+	destination.tiles[destination.meta.layers[0].id] = dense_tiles
+	check(Maps.write(manifest, "frame_pick_destination", destination), "save the 512×512 map used by the paired port")
 	app._set_mode("content", "PICK")
 	var backup: Button = editor.root.find_child("FrameReference_backup", true, false)
 	check(backup != null, "a paired cross-map port exposes a game frame picker")
 	if backup == null:
 		return
 	backup.pressed.emit()
+	var remote_preview := _visible_popup(app)
+	(remote_preview.find_child("MapGamePreviewCameraX", true, false) as LineEdit).text = "24"
+	(remote_preview.find_child("MapGamePreviewCameraY", true, false) as LineEdit).text = "24"
+	(remote_preview.find_child("MapGamePreviewCameraZoom", true, false) as LineEdit).text = "2"
 	var target_pop := await _render_pick_frame(app)
 	if target_pop == null:
 		return
