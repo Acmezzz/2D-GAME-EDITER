@@ -127,7 +127,7 @@ static func _collect_project(manifest: Dictionary, graph: Dictionary, catalog: D
 	graph.nodes.append({"key": key, "cid": "root", "fn_id": PROJECT_KIND, "name": "项目入口与规则"})
 	graph.slots[key] = []
 	if manifest.has("startup"):
-		_add_project_slot(graph, catalog, manifest, key, "startup", "", "正式启动入口", startup)
+		_add_project_slot(graph, catalog, manifest, key, "startup", "", "游戏启动入口", startup)
 	for id in slots:
 		_add_project_slot(graph, catalog, manifest, key, ProjectSlots.KEY, id, slots[id].get("name", id), slots[id])
 	for event in events:

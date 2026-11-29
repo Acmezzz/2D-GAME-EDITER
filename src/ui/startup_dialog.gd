@@ -21,8 +21,8 @@ static func fill_content_maps(picker: OptionButton, manifest: Dictionary, saved:
 static func open(app) -> void:
 	var source: Dictionary = app.manifest
 	var startup: Dictionary = source.startup
-	var shell: Dictionary = app._popup_body("正式启动入口",
-		"游戏正常启动时读取已保存的入口。选择一项已发布的内容、屏幕或地图；未设置时使用游戏自己的默认流程。", true)
+	var shell: Dictionary = app._popup_body("游戏启动入口",
+		"选择打开游戏时先进入哪里：一份内容、一个游戏界面或一张地图。也可以让游戏按自己的默认流程启动。", true)
 	var pop: PopupPanel = shell.pop
 	preload("res://src/ui/game_frame_dialog.gd").keep_on_focus_loss(pop)
 	var options := OptionButton.new()
@@ -43,10 +43,10 @@ static func open(app) -> void:
 		options.set_item_metadata(current, selected)
 		options.set_item_disabled(current, true)
 	options.select(current)
-	shell.body.add_child(Kit.field_row("正式开局", options, 80))
+	shell.body.add_child(Kit.field_row("启动时打开", options, 80))
 	var board := OptionButton.new()
 	board.name = "StartupContentMap"
-	var board_row := Kit.field_row("内容配对地图", board, 80)
+	var board_row := Kit.field_row("关联地图", board, 80)
 	shell.body.add_child(board_row)
 	var saved_board: String = startup.get("contentMap", "")
 	var show_board := func():
@@ -68,7 +68,7 @@ static func open(app) -> void:
 		if Targets.needs_content_map(startup, value):
 			code = board.get_selected_metadata()
 			if not Targets.content_map_available(source, code):
-				notice.text = "请为内容开局选择可读取的地图。"
+				notice.text = "请为这份启动内容选择一张已保存、能打开的地图。"
 				return
 		if value == selected and code == saved_board:
 			pop.hide()
@@ -83,7 +83,7 @@ static func open(app) -> void:
 		else:
 			candidate.startup["contentMap"] = code
 		if await app._save_manifest_file_async(guard, candidate, "startup"):
-			app._set_status("已保存正式启动入口")
+			app._set_status("已保存游戏启动入口")
 			pop.hide()
 	shell.body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存启动入口"))
 	app._open_popup(pop, Vector2i(580, 250))

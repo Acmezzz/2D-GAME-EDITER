@@ -8,12 +8,12 @@ static func open(app) -> void:
 	var source: Dictionary = app.manifest
 	var current = source.get("viewports", [])
 	if not current is Array:
-		app._set_status("参考画幅定义不是数组，未改动清单。")
+		app._set_status("无法读取尺寸预设。请让游戏开发者检查配置中的 viewports。")
 		return
 	var baseline: Array = current.duplicate(true)
 	var rows := baseline.duplicate(true)
-	var shell: Dictionary = app._popup_body("项目参考画幅",
-		"画幅 ID 用于内容引用。修改宽高会保留内容中已有的归一化坐标。", true)
+	var shell: Dictionary = app._popup_body("屏幕尺寸预设",
+		"设置游戏界面和预览可用的宽度、高度，例如横屏或竖屏。修改尺寸后，已有的相对位置会保留。", true)
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var list := OptionButton.new()
@@ -21,7 +21,7 @@ static func open(app) -> void:
 	body.add_child(list)
 	var id := LineEdit.new()
 	id.placeholder_text = "例如 portrait、wide、player2"
-	body.add_child(Kit.field_row("画幅 ID", id, 76))
+	body.add_child(Kit.field_row("尺寸 ID", id, 76))
 	var width := _size_input()
 	var height := _size_input()
 	var flush_width := Widgets.spin_text_flush(width)
@@ -46,7 +46,7 @@ static func open(app) -> void:
 			app._set_status("参考画幅定义含无效记录，未改动清单。")
 			return
 		list.add_item(str(row.get("id", "")))
-	list.add_item("添加画幅…")
+	list.add_item("添加尺寸…")
 	list.item_selected.connect(func(i: int): select_row.call(i if i < rows.size() else -1))
 	list.select(0)
 	select_row.call(0 if not rows.is_empty() else -1)
@@ -58,7 +58,7 @@ static func open(app) -> void:
 		var key := id.text.strip_edges()
 		var idx := int(state.index)
 		if key == "" or (idx < 0 and rows.any(func(r): return str(r.get("id", "")) == key)):
-			notice.text = "画幅 ID 必须非空且唯一。"
+			notice.text = "尺寸 ID 必须非空且唯一。"
 			return
 		var candidate := source.duplicate(true)
 		var updated := rows.duplicate(true)
@@ -87,7 +87,7 @@ static func open(app) -> void:
 			app.project_shell.content_editor.reload_content_form()
 		app._set_status("已保存参考画幅：" + key)
 		pop.hide()
-	body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存画幅"))
+	body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存尺寸预设"))
 	app._open_popup(pop)
 
 static func _size_input() -> SpinBox:

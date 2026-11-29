@@ -155,11 +155,11 @@ static func open(app) -> void:
 	var has_content: bool = app.canvas.has_content()
 	proj_sel.disabled = has_content
 	if has_content:
-		proj_sel.tooltip_text = "地图已有内容：投影切换需要显式转换（先保存副本），普通设置不允许直接改"
-	body.add_child(UiKitScript.field_row("格投影", proj_sel, UiKitScript.LABEL_W_LONG))
+		proj_sel.tooltip_text = "地图已有内容。要改网格，请从「文件」选择「复制地图并更换网格」。"
+	body.add_child(UiKitScript.field_row("网格投影", proj_sel, UiKitScript.LABEL_W_LONG))
 	if has_content:
 		body.add_child(UiKitScript.hint_label(
-			"已有内容的投影已冻结。要换投影请复制这张图，在副本上转换并核对游戏加载器。", 460))
+			"更换网格后，请在地图副本里检查瓦片、碰撞和角色的位置。", 460))
 	var btn_row := UiKitScript.hbox(8)
 	btn_row.alignment = BoxContainer.ALIGNMENT_END
 	btn_row.add_child(UiKitScript.button("取消", func(): pop.hide(), "ghost"))

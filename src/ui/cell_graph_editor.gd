@@ -213,8 +213,8 @@ static func open(app) -> void:
 	var spaces: Dictionary = raw_spaces
 	graph["spaces"] = spaces
 	var types := Graph.edge_types(project).duplicate(true)
-	var shell: Dictionary = app._popup_body("地图格图",
-		"顶点保存为空间局部坐标。可切换楼层或视角，也可连接不同空间的格。")
+	var shell: Dictionary = app._popup_body("格图",
+		"画出游戏用来走格、寻路或连接区域的格子。可以把不同楼层的格子连起来。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var notice := Label.new()
@@ -248,7 +248,7 @@ static func open(app) -> void:
 	columns.add_child(visual)
 	var link_toggle := CheckButton.new()
 	link_toggle.name = "GraphLinkMode"
-	link_toggle.text = "点格切换有向出边"
+	link_toggle.text = "点击目标格，添加或移除单向连接"
 	visual.add_child(link_toggle)
 	var preview := GraphPreview.new()
 	preview.graph = graph
@@ -287,8 +287,8 @@ static func open(app) -> void:
 	import_row.add_child(limit_to_region)
 	var join_existing := CheckBox.new()
 	join_existing.name = "GraphJoinGeneratedTiles"
-	join_existing.text = "连接相邻旧格"
-	join_existing.tooltip_text = "为新格和相邻的已有生成格添加双向邻接。已有格之间的连接保持原样。"
+	join_existing.text = "与已有相邻格双向相连"
+	join_existing.tooltip_text = "新生成的格与相邻的已有格可以来回通行。已有连接保持原样。"
 	import_row.add_child(join_existing)
 	body.add_child(import_row)
 	body.move_child(import_row, columns.get_index())
@@ -331,7 +331,7 @@ static func open(app) -> void:
 		_fill_space_picker(space_picker, spaces, state.space, true)
 		preview.space_filter = state.space
 		preview.selected_edge = str(state.edge)
-		link_toggle.text = "点格重接所选连接" if state.edge != "" else "点格切换简单邻接"
+		link_toggle.text = "点击格子，更换这条连接的目标" if state.edge != "" else "点击格子，添加或移除相邻连接"
 		preview.show_graph(cells, idx)
 		state.commits.clear()
 		for child in form.get_children():
@@ -372,7 +372,7 @@ static func open(app) -> void:
 		form.add_child(Kit.field_row("所属空间", assignment, 68))
 		var fields := [
 			{"id": "polygon", "label": "顶点", "kind": "input", "type": "array", "of": "vector2"},
-			{"id": "neighbors", "label": "出边", "kind": "choice", "multiple": true, "options": []},
+			{"id": "neighbors", "label": "从这里出发的连接", "kind": "choice", "multiple": true, "options": []},
 		]
 		for other in cells:
 			if other is Dictionary:
@@ -497,7 +497,7 @@ static func open(app) -> void:
 			return
 		var xf := Graph.space_transform(graph, str(cells[idx].get("space", "")), preview.layer_frames)
 		if not Graph.invertible(xf):
-			notice.text = "先修正空间基向量，才能拖动顶点。"
+			notice.text = "请先修正此空间的 X、Y 轴设置，再拖动顶点。"
 			return
 		point = xf.affine_inverse() * point
 		if operation == "insert" and vertex <= points.size():
@@ -542,7 +542,7 @@ static func open(app) -> void:
 		if idx < 0 or not flush.call():
 			return
 		if not await app._confirm_action("移除格",
-				"会移除该格、它的出边和本图内指向它的边。其他地图或内容中的格 ID 引用需要另行改接。", "移除"):
+				"会移除这个格子和本图中连到它的连接。若其他地图或内容也在使用这个格子，请在那些地方另选目标。", "移除"):
 			return
 		if not is_instance_valid(pop) or not pop.visible or idx != int(state.index):
 			return
@@ -573,7 +573,7 @@ static func open(app) -> void:
 			return
 		if candidate != cvs.cell_graph():
 			cvs.apply_cell_graph(candidate)
-		var message := "格图已应用到当前地图，保存地图即可写盘。"
+		var message := "已更新当前地图的格图。按 Ctrl+S 保存。"
 		if not issues.is_empty():
 			message += " %s：%s" % [issues[0].path, issues[0].message]
 		app._set_status(message)
@@ -609,7 +609,7 @@ static func _fill_space_picker(list: OptionButton, spaces: Dictionary, selected:
 	if show_all:
 		list.add_item("所有空间")
 		list.set_item_metadata(0, null)
-	list.add_item("地图根空间")
+	list.add_item("地图默认坐标")
 	list.set_item_metadata(list.item_count - 1, "")
 	var at := 0
 	if selected is String:

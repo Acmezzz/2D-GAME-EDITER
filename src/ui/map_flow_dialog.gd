@@ -28,8 +28,8 @@ static func open(app, focus_section := "", focus := "") -> void:
 	var canvas: EditorCanvas = app.canvas
 	var source := canvas.map_data
 	var manifest: Dictionary = app.manifest
-	var shell: Dictionary = app._popup_body("地图内容与出口",
-		"为地图绑定共用规则并设置流程出口。游戏执行规则和跳转；应用后随地图保存。", true)
+	var shell: Dictionary = app._popup_body("地图规则与跳转",
+		"选择这张地图要使用的规则，以及游戏触发跳转时要去哪里。点「应用」后，按 Ctrl+S 保存地图。", true)
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var scroll := ScrollContainer.new()
@@ -48,7 +48,7 @@ static func open(app, focus_section := "", focus := "") -> void:
 			return false
 		if draft != original:
 			apply_targets(canvas, draft)
-			app._set_status("地图内容与出口已更新；保存地图后生效。")
+			app._set_status("地图规则与跳转已更新。按 Ctrl+S 保存地图。")
 		return true
 	var open_content := func(target: Dictionary, context: String):
 		if apply.call():
@@ -68,7 +68,7 @@ static func open(app, focus_section := "", focus := "") -> void:
 static func _build_section(rows: VBoxContainer, scroll: ScrollContainer, manifest: Dictionary, section: String,
 		declarations: Dictionary, values: Dictionary, focus: String, open_content: Callable, working_map: Dictionary) -> void:
 	var is_outlet := section == Flow.OUTPUTS
-	rows.add_child(Kit.section_header("流程出口" if is_outlet else "关联内容"))
+	rows.add_child(Kit.section_header("跳转目标" if is_outlet else "关联内容"))
 	for id in values:
 		if not declarations.has(id):
 			declarations[id] = {"name": id + "（声明已移除）"}

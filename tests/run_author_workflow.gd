@@ -202,7 +202,7 @@ func time_edit(pop: PopupPanel, field: String, value: String, submit := true) ->
 			break
 	var editor: LineEdit
 	for item in collect(pop, "LineEdit"):
-		if item.is_visible_in_tree() and (item.placeholder_text == "随前序") == (field == "at"):
+		if item.is_visible_in_tree() and (item.placeholder_text == "自动开始") == (field == "at"):
 			editor = item
 			break
 	check(editor != null, "time field is visible: " + field)
@@ -260,7 +260,7 @@ func author_timed_sequence(app, ce, fn_id: String, start: String, duration: Stri
 	ce._steps._steps_add("MARK")
 	time_edit(pop, "at", "0")
 	var playhead: float = ce._steps._steps_tl.playhead
-	press(pop, "游戏演出画面…")
+	press(pop, "预览指定时刻的画面…")
 	var preview: PopupPanel = collect(app, "PopupPanel").filter(func(p): return p.visible).back()
 	var sample: LineEdit = preview.find_child("TimelineGamePreviewTime", true, false)
 	check(is_equal_approx(sample.text.to_float(), playhead), "new sampling window opens at the playhead")
@@ -596,7 +596,7 @@ func run():
 	var vp_dims := collect(viewport_pop, "SpinBox")
 	vp_dims[0].value = 720
 	type_number(vp_dims[1], "1280")
-	press(viewport_pop, "保存画幅")
+	press(viewport_pop, "保存尺寸预设")
 	await process_frame
 	check(manifest.get("viewports", []).size() == 1, "viewport published into live manifest")
 	var disk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -634,7 +634,7 @@ func run():
 			button.pressed.emit()
 			break
 	for item in collect(pop, "LineEdit"):
-		if item.placeholder_text == "随前序":
+		if item.placeholder_text == "自动开始":
 			item.text = "2"
 			item.text_submitted.emit("2")
 			break
@@ -718,7 +718,7 @@ func run():
 	var staged_frame := saved.duplicate(true)
 	staged_frame.fields["CAPT"] = "Staged frame"
 	ce.stage_clone("campaign", "project-acceptance", staged_frame)
-	press(pop, "游戏演出画面…")
+	press(pop, "预览指定时刻的画面…")
 	var sample_pop: PopupPanel = collect(app, "PopupPanel").filter(func(p): return p.visible).back()
 	select_metadata(sample_pop.find_child("TimelineGamePreviewViewport", true, false), "portrait")
 	var sample_render: Button = sample_pop.find_child("TimelineGamePreviewRender", true, false)
@@ -921,7 +921,7 @@ func run():
 			render.pressed.emit()
 			check(preview.visible and not frame_image.visible, "returning restores the unsaved layout editor")
 		check(FileAccess.get_sha256(path) == before_render, "rendering an unsaved layout does not write the manifest")
-	press(pop, "保存参考视图")
+	press(pop, "保存参考图与热点")
 	await process_frame
 	check(Usage.inbound_content(manifest, "ending", "project-finish").edges.views.size() == 2,
 		"both hotspot and layout button are included in the deletion reference index")
@@ -1063,7 +1063,7 @@ func run():
 	check(live.get("meta", {}).get("code") == reload.meta.code and live.get("objects", []).size() == 2,
 		"MCP reads the rebuilt canvas with both instances")
 	app._set_mode("content", "SW01")
-	press(ce.root, "画布选…")
+	press(ce.root, "在地图上选…")
 	check(app.canvas.pick_mode_accept == "port" and app.canvas.pick_mode_active, "opened port picking from instance form")
 	var pick_camera := board_canvas.cam_pos
 	var pick_value := board_canvas.pick_mode_code
@@ -1108,7 +1108,7 @@ func run():
 	var previous_zoom: float = app.canvas.zoom
 	app.canvas.cam_pos = Vector2(32, 32)
 	app.canvas.zoom = 2.0
-	press(reaction_pop, "游戏演出画面…")
+	press(reaction_pop, "预览指定时刻的画面…")
 	var reaction_preview: PopupPanel = collect(app, "PopupPanel").filter(func(p): return p.visible).back()
 	select_metadata(reaction_preview.find_child("TimelineGamePreviewViewport", true, false), "portrait")
 	await render_timeline_sample(reaction_preview, "0.25", Vector2i(376, 656), "d75283")
@@ -1472,7 +1472,7 @@ func run():
 	workbench.stage_clone("ending", "preview-only", {"function": "ENDS", "fields": {"MESG": "Preview overlay"}})
 	press(pop, "适合窗口")
 	var world_camera: Dictionary = world_surface.camera()
-	press(pop, "游戏实景预览…")
+	press(pop, "预览世界的游戏画面…")
 	await process_frame
 	var world_preview: PopupPanel
 	for panel in collect(app, "PopupPanel"):
@@ -1748,7 +1748,7 @@ func review_mcp_draft(app, manifest: Dictionary) -> void:
 	nav._refresh_map_menu()
 	var menu: PopupMenu = nav._switch_menu
 	var preview_entry := menu.get_item_index(100006)
-	check(preview_entry >= 0 and menu.get_item_text(preview_entry) == "查看 MCP 草稿…", "draft review is available from the map menu")
+	check(preview_entry >= 0 and menu.get_item_text(preview_entry) == "核对草稿…", "draft review is available from the map menu")
 	menu.id_pressed.emit(100006)
 	var pop := app.find_child("MCPDraftReview", false, false) as PopupPanel
 	check(pop != null, "opens the draft review popup without opening a published map")
@@ -2210,7 +2210,7 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 	check(not list.get_selected_items().is_empty(), "the staged content is selectable")
 	filter.text = "no matches for this search"
 	filter.text_changed.emit(filter.text)
-	press(popup, "复用")
+	press(popup, "复制为独立内容")
 	check(popup.visible and list.item_count == 0 and editor._current_fns()[0].get("content", "") == "",
 		"a filtered-out item cannot be reused through its previous selection")
 	filter.text = cid
@@ -2272,7 +2272,7 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 			button.pressed.emit()
 			break
 	for input in collect(steps_pop, "LineEdit"):
-		if input.is_visible_in_tree() and input.placeholder_text == "随前序":
+		if input.is_visible_in_tree() and input.placeholder_text == "自动开始":
 			input.grab_focus()
 			input.text = "3.125"
 			break
@@ -2291,11 +2291,11 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 		"the instance form persists the exact multiline text and the visible color alpha")
 	var target: EntityNode = app.canvas.entity_by_code("LIBB")
 	check(not target.functions[0].has("mounted"), "destination starts with a legacy unmarked inherited row")
-	press(editor.root, "追加全部绑定到其他实例…")
+	press(editor.root, "把功能用到其他实例…")
 	popup = _visible_popup(app)
 	list = collect(popup, "ItemList").front()
 	list.select(0)
-	press(popup, "追加到所选实例")
+	press(popup, "添加到所选实例")
 	check(target.functions.size() == 2 and target.functions[0].get("mounted") == true
 		and not target.functions[1].get("mounted", false) and target.functions[1].content == bound_id
 		and target.functions[0].get("bindingId", "") != ""
@@ -2669,7 +2669,7 @@ func author_multilevel_grid(app, manifest: Dictionary) -> void:
 	var custom: PopupPanel = custom_popups.back()
 	custom.find_child("LayerCustomTopology", true, false).select(1)
 	custom.find_child("LayerCustomBasisVX", true, false).text = "4"
-	press(custom, "应用图层格系")
+	press(custom, "应用网格设置")
 	for i in 12:
 		await process_frame
 		if cvs.is_map_ready() and cvs.tile_grid_for_layer(1).is_tri():
@@ -2838,20 +2838,20 @@ func author_tile_layer_conversion(app, manifest: Dictionary) -> void:
 		check(false, "open layer migration dialog")
 		return
 	var pop: PopupPanel = popups.back()
-	press(pop, "检查瓦片迁移")
+	press(pop, "预览新图层")
 	check(collect(pop, "Label").any(func(label): return label.text.contains("重叠 1"))
 		and cvs.layer_count() == source.meta.layers.size(), "overlapping target cells block center migration")
 	pop.find_child("LayerConversionByCenter", true, false).button_pressed = false
-	press(pop, "检查瓦片迁移")
-	check(collect(pop, "Button").any(func(btn): return btn.text == "创建迁移图层")
+	press(pop, "预览新图层")
+	check(collect(pop, "Button").any(func(btn): return btn.text == "创建新图层")
 		and cvs.layer_count() == source.meta.layers.size(), "index migration freezes a plan without writing")
 	var title: LineEdit = pop.find_child("ConvertedLayerName", true, false)
 	title.text = "Converted floor"
 	title.text_changed.emit(title.text)
-	check(collect(pop, "Button").any(func(btn): return btn.text == "检查瓦片迁移"),
+	check(collect(pop, "Button").any(func(btn): return btn.text == "预览新图层"),
 		"renaming the proposed layer invalidates the review")
-	press(pop, "检查瓦片迁移")
-	press(pop, "创建迁移图层")
+	press(pop, "预览新图层")
+	press(pop, "创建新图层")
 	for i in 12:
 		await process_frame
 		if cvs.is_map_ready() and cvs.layer_name(cvs.active_layer) == "Converted floor":
@@ -2964,7 +2964,7 @@ func author_world_region_move(app, manifest: Dictionary) -> void:
 	check(not cvs._paste_mode and cvs._world_region_move.selection.has_point(lower_px), "cancel paste preserves the source selection")
 	app._layout_ctrl._on_map_menu_id(18)
 	for flag: CheckBox in collect(app, "CheckBox"):
-		if flag.text in ["包括框内的出生点", "副本引用跟随框内规则格边"]:
+		if flag.text in ["包括框内的出生点", "让副本指向新复制的格边"]:
 			flag.button_pressed = true
 	press(app, "复制选区")
 	check(cvs._region_clip.has("graph") and cvs._region_clip.has("spawn") and cvs._region_clip.has("edge_origin"),
@@ -3020,7 +3020,7 @@ func author_world_region_move(app, manifest: Dictionary) -> void:
 	n = cvs.ents_all()[0]
 	app._layout_ctrl._on_map_menu_id(19)
 	for flag: CheckBox in collect(app, "CheckBox"):
-		if flag.text in ["搬动框内格图", "搬动框内出生点", "本图实例引用跟随框内规则格边"]:
+		if flag.text in ["一起移动格图", "搬动框内出生点", "让实例仍指向移走的格边"]:
 			flag.button_pressed = true
 	press(app, "应用搬动选项")
 	input._on_left_press(min_corner, mouse)
@@ -3697,7 +3697,7 @@ func author_signal_room(app, project: String) -> void:
 	var caption: LineEdit = opened.find_child("LayoutElement_text", true, false)
 	caption.text = "A different button"
 	caption.text_changed.emit(caption.text)
-	press(opened, "保存参考视图")
+	press(opened, "保存参考图与热点")
 	await process_frame
 	check(manifest.views.size() == 3 and manifest.views[2].view_id == "watch-deck-copy",
 		"the duplicate is independently saved under its new view ID")
@@ -3781,7 +3781,7 @@ func _play_saved_signal_view(app, manifest_path: String) -> void:
 	text.text = "Draft relay caption"
 	text.text_changed.emit(text.text)
 	var digest := Store.file_digest(manifest_path)
-	press(popup, "试玩已保存视图")
+	press(popup, "试玩已保存版本")
 	var report := await wait_for_playtest(app._playtest_ctrl)
 	var result: Dictionary = report.get("result", {})
 	check(report.get("status") == "ready" and report.get("mapDigest") == ""
@@ -3932,12 +3932,12 @@ func _author_screen_map_refs(app, manifest: Dictionary, relay_code: String) -> v
 	var actor: OptionButton = control.call("relay_actor")
 	check(actor.get_selected_metadata() == relay_code and actor.get_item_text(actor.selected).begins_with("(当前值)"),
 		"switching map refreshes candidates and retains the invalid old instance visibly")
-	press(popup, "保存参考视图")
+	press(popup, "保存参考图与热点")
 	check(popup.visible and not app.manifest.views[1].layout.elements[0].props.has("relay_actor"),
 		"save rejects the actor from a different map without writing the layout")
 	select_metadata(control.call("relay_map"), relay_map)
 	await process_frame
-	press(popup, "保存参考视图")
+	press(popup, "保存参考图与热点")
 	var deadline := Time.get_ticks_msec() + 5000
 	while is_instance_valid(popup) and popup.visible and Time.get_ticks_msec() < deadline:
 		await process_frame
@@ -4120,7 +4120,7 @@ func _author_signal_screen(app, id: String, caption: String, content: String, ma
 		pop.find_child("LayoutElementVisible", true, false).button_pressed = false
 		check(ReferenceViews.Layout.focus_start(preview.focus_layout, preview.elements, preview.viewport_size, preview.profile) == "",
 			"hiding the module in this profile removes it from keyboard navigation")
-		press(pop, "恢复此画幅的继承")
+		press(pop, "此尺寸恢复为基础布局")
 		check(ReferenceViews.Layout.focus_start(preview.focus_layout, preview.elements, preview.viewport_size, preview.profile) == module_id,
 			"resetting the profile restores inherited visibility")
 		var wide: Rect2 = preview.layout_rectangles()[module_id]
@@ -4151,7 +4151,7 @@ func _author_signal_screen(app, id: String, caption: String, content: String, ma
 			and picture.texture.get_image().get_pixel(200, 380).to_html(false) == "10232b"
 			and Store.file_digest(manifest_path) == before,
 			"the second game renders the unsaved layout using the selected landscape profile")
-	press(pop, "保存参考视图")
+	press(pop, "保存参考图与热点")
 	var deadline := Time.get_ticks_msec() + 5000
 	while is_instance_valid(pop) and pop.visible and Time.get_ticks_msec() < deadline:
 		await process_frame

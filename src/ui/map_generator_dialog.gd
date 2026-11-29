@@ -40,14 +40,14 @@ static func can_regenerate(app) -> bool:
 
 static func open(app, regenerate := false) -> void:
 	if not available(app):
-		app._set_status("游戏清单未声明可用的地图生成器。")
+		app._set_status("这个项目还没有地图生成器。请让游戏开发者提供生成器，再重新打开项目。")
 		return
 	if regenerate and not can_regenerate(app):
 		app._set_status("当前地图没有可用的上次生成参数。")
 		return
 	var shell: Dictionary = app._popup_body("重新生成到新地图" if regenerate else "从游戏生成地图",
 		"沿用上次参数。结果会打开为独立的新地图。" if regenerate
-		else "设置参数并查看生成摘要，再打开为普通可编辑地图。生成不会写入项目。")
+		else "填好参数后点「生成地图」。满意时点「打开为可编辑地图」，再按 Ctrl+S 保存到项目。")
 	var ui := new()
 	ui._app = app
 	ui._source = app.manifest
@@ -197,7 +197,7 @@ func _run() -> void:
 		return
 	var map: Dictionary = decoded.data
 	if map.meta.get("code", code) != code:
-		_status.text = "生成结果使用了不同的地图码。"
+		_status.text = "生成结果的地图 ID 与请求不同。请让游戏开发者检查生成器。"
 		return
 	map.meta.name = name_
 	map.meta.code = code

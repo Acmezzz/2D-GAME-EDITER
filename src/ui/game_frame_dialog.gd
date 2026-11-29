@@ -38,13 +38,13 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 		var size: Vector2 = sizes[id]
 		picker.add_item("%s · %d × %d" % [id, size.x, size.y])
 		picker.set_item_metadata(picker.item_count - 1, id)
-	body.add_child(Kit.field_row("出图画幅", picker, 82))
+	body.add_child(Kit.field_row("画面尺寸", picker, 82))
 	var sample: LineEdit
 	if options.has("sample"):
 		sample = LineEdit.new()
 		sample.name = options.prefix + "Time"
 		sample.text = str(options.sample.value)
-		body.add_child(Kit.field_row("取样 · " + str(options.sample.unit), sample, 82))
+		body.add_child(Kit.field_row("预览时刻 · " + str(options.sample.unit), sample, 82))
 	var camera_fields: Array[LineEdit] = []
 	var camera_reset: Button
 	if options.get("camera", false):
@@ -54,7 +54,7 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 			field.name = options.prefix + "Camera" + label
 			field.placeholder_text = "沿用默认"
 			field.tooltip_text = "每个世界像素对应的输出像素；留空用默认缩放" if label == "Zoom" \
-				else "地图根空间中心的 %s 像素坐标；留空用默认中心" % label
+				else "画面中心在地图上的 %s 坐标（像素）；留空用默认位置。" % label
 			camera_fields.append(field)
 			camera_row.add_child(Kit.field_row("缩放" if label == "Zoom" else label, field, 32))
 		for child in camera_row.get_children():
@@ -111,7 +111,7 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 		var preset: String = picker.get_selected_metadata()
 		var built: Dictionary = snapshot.call(preset, sample.text) if sample != null else snapshot.call(preset)
 		if not built.has("subject"):
-			notice.text = str(built.get("error", "无法读取当前工作副本。"))
+			notice.text = str(built.get("error", "无法读取正在编辑的数据。请重新打开预览。"))
 			return
 		if not camera_fields.is_empty():
 			var camera := _sample_camera(built.subject.camera, camera_fields)
@@ -131,7 +131,7 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 			field.editable = false
 		if camera_reset != null:
 			camera_reset.disabled = true
-		notice.text = "游戏正在渲染当前快照…"
+		notice.text = "正在生成游戏画面…"
 		var result := await GamePreview.render(app.get_tree(), manifest, capability, built.subject, viewport, "", keep)
 		if not keep.call():
 			var owner: Window = window.get_ref()
@@ -153,7 +153,7 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 			notice.text = "内容在渲染期间已变更，请重新渲染。"
 			return
 		frame.texture = ImageTexture.create_from_image(result.image)
-		notice.text = "游戏渲染快照 · %d × %d%s" % [viewport.x, viewport.y, built.get("summary", "")]
+		notice.text = "游戏画面 · %d × %d%s" % [viewport.x, viewport.y, built.get("summary", "")]
 		if mode != "":
 			picks.current = current
 			picks.regions = result.get("picks", [])
@@ -164,11 +164,11 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 			if pick_error != "":
 				notice.text = pick_error
 			elif picks.regions.is_empty():
-				notice.text += " · 游戏未提供可拾取区域"
+				notice.text += " · 游戏未提供可点击选择的位置"
 			elif mode == "collision" and not picks.regions.any(func(region): return not region.collision.is_empty()):
-				notice.text += " · 游戏未提供根空间映射"
+				notice.text += " · 这张画面不能用来在地图上选位置"
 			elif pick_layer != "" and not picks.regions.any(func(region): return region.placement.get("layer") == pick_layer):
-				notice.text += " · 游戏未提供所选图层的映射"
+				notice.text += " · 这张画面不能用来在所选图层上选位置"
 			elif interaction != null:
 				notice.text = interaction.message()
 			else:
@@ -189,11 +189,11 @@ static func open(app, capability: String, options: Dictionary, snapshot: Callabl
 	if sample != null:
 		sample.text_changed.connect(func(_value: String):
 			reset.call()
-			notice.text = "取样位置已更改，请重新渲染。")
+			notice.text = "预览时刻已更改，请重新生成画面。")
 		sample.text_submitted.connect(func(_value: String): render_frame.call())
 	picker.item_selected.connect(func(_i: int):
 		reset.call()
-		notice.text = "画幅已更改，请重新渲染。")
+		notice.text = "画面尺寸已更改，请重新生成画面。")
 	if mode != "":
 		frame.mouse_filter = Control.MOUSE_FILTER_STOP
 		var is_current := func() -> bool:

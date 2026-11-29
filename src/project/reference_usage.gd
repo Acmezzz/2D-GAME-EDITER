@@ -219,10 +219,10 @@ static func view_inbound_refs(manifest: Dictionary, id: String, staged: Array,
 		live_map := {}, live_name := "") -> Dictionary:
 	var refs: Array[String] = []
 	if manifest.get("startup", {}).get("target", {}) == {"view": id}:
-		refs.append("正式启动入口")
+		refs.append("游戏启动入口")
 	for event in EventLayers.references(manifest):
 		if event.target == {"view": id}:
-			refs.append("事件层 · " + event.name)
+			refs.append("图组 · " + event.name)
 	for ref in ReferenceIndex.view_transition_refs(manifest):
 		if ref.target.view == id and ref.view != id:
 			refs.append("%s · %s" % [ref.view, ref.path])

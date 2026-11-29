@@ -29,7 +29,7 @@ func on_play(spawn_tiles: Vector2i = Vector2i(-1, -1), project_entry := false) -
 	if project_entry and not bool(app.manifest.get("playtest", {}).get("projectEntry", false)):
 		return
 	if app.manifest.get("playtest", {}).is_empty():
-		app._set_status("此游戏还未声明试玩可执行文件。")
+		app._set_status("这个项目还不能试玩。请让游戏开发者设置试玩程序，再重新打开项目。")
 		return
 	var input: Dictionary = await files.prepare_playtest_document(project_entry)
 	if input.has("error"):
@@ -62,7 +62,7 @@ func play_map_entry(target: Dictionary) -> bool:
 	if not Playtest.allows_map_entry(app.manifest):
 		return false
 	if not StartupTargets.destination_available(app.manifest, Playtest.map_entry_domains(app.manifest), target):
-		app._set_status("试玩中止：所选地图或入场端口已不可用。")
+		app._set_status("试玩中止：所选地图或入场点已不可用。")
 		return false
 	if not _published_manifest_current():
 		return false
@@ -158,36 +158,36 @@ func poll_playtest() -> void:
 	if not _play_report_request.is_empty():
 		last_run.state = "已退出 · " + _play_report_summary()
 	else:
-		last_run.state = "已退出（%d 秒）· 未声明加载回执" % secs
+		last_run.state = "已退出（%d 秒）。编辑器无法确认游戏是否加载了本次数据。" % secs
 	app._set_status("试玩 %s %s" % [who, last_run.state])
 
 func open_release_check() -> void:
 	var startup: Dictionary = app.manifest.get("startup", {})
 	var target: Dictionary = startup.get("target", {})
 	var shell: Dictionary = app._popup_body("检查与试玩",
-		"先保存内容并检查结构，再从正式入口试玩。发布包由游戏侧打包与独立验证。")
+		"先保存要检查的改动，再检查地图和内容。要验证实际游戏效果，请点「试玩游戏启动入口」。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
-	body.add_child(_check_label("正式入口：" + (str(target.get("view", target.get("map", target.get("content", JSON.stringify(target))))) if not target.is_empty() else "由游戏决定")))
+	body.add_child(_check_label("游戏启动入口：" + (str(target.get("view", target.get("map", target.get("content", JSON.stringify(target))))) if not target.is_empty() else "由游戏决定")))
 	if not last_run.is_empty():
 		body.add_child(_check_label("最近试玩：%s · %s%s" % [last_run.entry, last_run.state,
 			" · 数据 " + str(last_run.digest).left(8) if last_run.digest != "" else ""]))
 	var actions := UiKitScript.hbox(6)
 	body.add_child(actions)
-	var run := UiKitScript.button("试玩正式入口", func():
+	var run := UiKitScript.button("试玩游戏启动入口", func():
 		pop.hide()
 		on_play(Vector2i(-1, -1), true))
 	run.disabled = app.manifest.get("playtest", {}).get("projectEntry") != true
 	actions.add_child(run)
 	if app.manifest.has("startup"):
-		actions.add_child(app.UiKitScript.button("设置正式入口…", func():
+		actions.add_child(app.UiKitScript.button("设置游戏启动入口…", func():
 			pop.hide()
 			preload("res://src/ui/startup_dialog.gd").open.call_deferred(app), "ghost"))
 	if app.map_loaded:
 		actions.add_child(app.UiKitScript.button("当前地图试玩参数…", func():
 			pop.hide()
 			open_configuration.call_deferred(), "ghost"))
-	body.add_child(_check_label("此处检查已保存的数据。请先保存工作副本，再来复查；运行效果用试玩确认。"))
+	body.add_child(_check_label("这里只检查已保存的数据。有未保存的改动时，先保存，再点「重新检查」。"))
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(620, 290)
 	body.add_child(list)
@@ -203,13 +203,13 @@ func open_release_check() -> void:
 		var checked := preload("res://src/project/project_data_check.gd").check(app.manifest)
 		var issues: Array = checked.get("issues", [])
 		for issue in issues:
-			var caption := "%s · %s：%s" % ["需修复" if issue.severity == "error" else "查看", issue.path, issue.message]
+			var caption := "%s · %s（%s）" % ["需要修复" if issue.severity == "error" else "提示", issue.message, issue.path]
 			var i := list.add_item(caption)
 			list.set_item_tooltip(i, caption)
 			list.set_item_metadata(i, issue)
 		info.text = ("已保存的数据没有发现结构问题。" if issues.is_empty() else
 			"结构检查通过，有 %d 条提示。选中一条查看详情。" % issues.size()) if checked.get("valid", false) else \
-			"结构检查未通过。选中问题查看详情，双击可定位有编辑入口的问题。"
+			"发现需要处理的问题。选中一条查看详情；能在编辑器修改的问题可以双击定位。"
 	var locate := func(i: int):
 		var issue: Dictionary = list.get_item_metadata(i)
 		info.text = list.get_item_text(i)
@@ -283,7 +283,7 @@ func _play_report_summary() -> String:
 			return "游戏已加载本次试玩数据"
 		"error", "invalid":
 			return "游戏加载未通过：" + str(_play_report_result.get("message", ""))
-	return "游戏没有返回本次加载回执"
+	return "编辑器没有收到游戏已加载本次试玩数据的确认"
 
 ## 试玩配置弹窗（v7）：清单 playtest.flags/params 声明驱动，替代写死的 dash/glide/hp。
 ## flags → 勾选框（启用时启动参数原样追加 flag.arg）；params → SpinBox（追加 arg 以 %d 填数）。
@@ -300,13 +300,13 @@ func open_configuration() -> void:
 	var flags: Array = pt.get("flags", []) if pt.get("flags", null) is Array else []
 	var params: Array = pt.get("params", []) if pt.get("params", null) is Array else []
 	var shell = app._popup_body("试玩配置 —— %s" % app.cur_map_name,
-		"只存编辑器本地，不写进地图 JSON。声明在清单 playtest.flags / playtest.params。")
+		"这些设置只影响从编辑器试玩这张地图，不会改动地图或玩家的设置。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	if flags.is_empty() and params.is_empty():
 		body.add_child(app.UiKitScript.hint_label(
-			"试玩已接入；游戏未提供可在此调整的参数。" if not pt.is_empty() else
-			"游戏尚未接入试玩。请在清单声明 playtest 后重新打开工程。",
+			"可以试玩，但这个游戏没有提供可在这里调整的选项。" if not pt.is_empty() else
+			"这个项目还不能试玩。请让游戏开发者设置试玩程序，再重新打开项目。",
 			app.POPUP_BODY_W))
 	var states := {}   # {id: Callable} 应用时逐项收集（勾选=布尔，数字=整数）
 	for f in flags:

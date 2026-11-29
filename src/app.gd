@@ -204,13 +204,13 @@ func _report_recovery_items() -> void:
 		elif st != "done":
 			partial += 1
 	if partial > 0:
-		parts.append("%d 次未完成提交（已写文件保留，可同 ID 重试）" % partial)
+		parts.append("%d 次保存未完成。已保存的文件会保留，可以重试原操作。" % partial)
 	if skipped > 0:
-		parts.append("%d 次提交的目标已不在（计划失效，可直接清理 editor/pending）" % skipped)
+		parts.append("%d 次未完成的保存找不到原文件。请让游戏开发者检查 editor/pending。" % skipped)
 	if manual > 0:
-		parts.append("%d 次提交有文件对不上（外部改过或写了一半，需人工复核 editor/pending）" % manual)
+		parts.append("%d 次未完成的保存涉及已改动的文件。请让游戏开发者检查 editor/pending。" % manual)
 	if corrupt > 0:
-		parts.append("%d 份提交日志已损坏读不出（editor/pending 下确认后可删除）" % corrupt)
+		parts.append("%d 份上次保存的记录无法读取。请让游戏开发者检查 editor/pending。" % corrupt)
 	if parts.is_empty():
 		return
 	_set_status(" 上次会话有 %s" % "；".join(PackedStringArray(parts)))
@@ -738,7 +738,7 @@ func _begin_canvas_pick(pick_owner: String, accept: String, hint: String,
 	canvas.begin_pick_mode(pick_owner, accept, hint, want_types)
 	_layout_ctrl._refresh_pick_bar()
 	var what := "一条格边" if accept == "edge" else ("一格" if accept == "cell" else ("端口" if accept == "port" else "实例"))
-	_set_status(hint + "：左键点%s，确认提交；Esc 取消" % what)
+	_set_status(hint + "：左键点%s，再点「确认」。按 Esc 取消。" % what)
 	return true
 
 ## 确认/取消选点：清理模式，回调各调一次；取消时回到原视图（表单已由宿主保留）。
@@ -793,7 +793,7 @@ func _on_pick_candidate(code: String) -> void:
 	_layout_ctrl._refresh_pick_bar()
 	if code != "" and canvas != null:
 		# 点中即把这条高亮告诉用户（状态栏），但值仍等「确认」才写
-		_set_status("%s：已点 %s，按确认提交" % [str(canvas.pick_mode_hint), _pick_label(code)])
+		_set_status("%s：已选 %s。点「确认」使用这个目标。" % [str(canvas.pick_mode_hint), _pick_label(code)])
 
 ## 画布右键 = 取消选点
 func _on_pick_cancelled() -> void:

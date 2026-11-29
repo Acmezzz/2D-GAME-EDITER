@@ -230,7 +230,7 @@ func refresh_list(focus_sid := "") -> void:
 		var tip := "%s · %s · %s" % [AssetDecl.category_of_decl(edef as Dictionary), sid,
 			str((edef as Dictionary).get("name", sid))]
 		if bool((edef as Dictionary).get("disabled", false)):
-			tip += "\n已停用：不进调色板，原 ID 保留"
+			tip += "\n已停用：选素材时不会显示，资产 ID 不变"
 		asset_list.set_item_tooltip(idx, tip)
 		asset_list.set_item_metadata(idx, sid)
 		if sid == keep:
@@ -294,7 +294,7 @@ func _show_detail(sid: String) -> void:
 	_asset_id.tooltip_text = sid
 	_detail_hint.visible = false
 	if bool(_edef.get("disabled", false)):
-		_detail_hint.text = "已停用：不进调色板，但保留原 ID；重新启用即恢复。"
+		_detail_hint.text = "已停用：不能在素材列表选用，已经使用它的地方不会丢失。"
 		_detail_hint.visible = true
 	name_edit.text = str(_edef.get("name", sid))
 	thumb.texture = _asset_texture(_edef)
@@ -322,7 +322,7 @@ func _add_config_section(sid: String) -> void:
 	var d := AssetDecl.by_id(manifest, sid)
 	if d.is_empty():
 		return
-	extra.add_child(Kit.section_label("生效配置"))
+	extra.add_child(Kit.section_label("资产设置"))
 	var box := Kit.vbox(2)
 	extra.add_child(box)
 	box.add_child(Kit.text_label("类别：%s · kind=%s%s" % [
@@ -343,7 +343,7 @@ func _add_config_section(sid: String) -> void:
 				seen[cn] = true
 				cats.append(cn)
 		box.add_child(Kit.text_label("图集切片：%d 条%s" % [pal.size(),
-			(" · 分类 " + ", ".join(PackedStringArray(cats))) if not cats.is_empty() else "（未配 palette = 整图平铺）"],
+			(" · 分类 " + ", ".join(PackedStringArray(cats))) if not cats.is_empty() else "（显示完整图集）"],
 			Th.TEXT_SOFT, Th.FS_SMALL))
 		var atlas := str(d.get("atlas", ""))
 		if atlas != "":
@@ -378,7 +378,7 @@ func _add_config_section(sid: String) -> void:
 		var go := Kit.button("在地图上使用", func(): _use_on_canvas(sid), "plain")
 		var reason := canvas_use_issue()
 		go.disabled = reason != ""
-		go.tooltip_text = reason if go.disabled else "切回关卡视图并把画布笔刷设成这个资产"
+		go.tooltip_text = reason if go.disabled else "返回地图并选中此素材，可直接绘制或摆放。"
 		row.add_child(go)
 		box.add_child(row)
 
@@ -416,7 +416,7 @@ func _use_on_canvas(sid: String) -> void:
 		host.canvas.paint_asset = sid
 		host.canvas.stamp_thumb = null
 		host._layout_ctrl.set_asset_category("tiles")
-		host._set_status("画布笔刷已设为瓦片资产 %s（切片 %d,%d）" % [AssetDecl.label(manifest, sid), cell.x, cell.y])
+		host._set_status("已选瓦片 %s（第 %d 列、第 %d 行，从 0 开始）。在地图上拖动绘制。" % [AssetDecl.label(manifest, sid), cell.x, cell.y])
 	else:
 		host._layout_ctrl.set_asset_category("entities" if kind == "entity" else "images")
 		host.canvas.stamp_asset = sid
@@ -427,7 +427,7 @@ func _use_on_canvas(sid: String) -> void:
 				host.ent_list.ensure_current_is_visible()
 				break
 		host._layout_ctrl._refresh_tool_meta()
-		host._set_status("画布笔刷已设为 %s：在画布上点一下即可摆放" % AssetDecl.label(manifest, sid))
+		host._set_status("已选 %s：在地图上点击要摆放的位置。" % AssetDecl.label(manifest, sid))
 
 func _enable_asset(sid: String) -> void:
 	var candidate := manifest.duplicate(true)
@@ -487,10 +487,10 @@ func _delete_asset_checked(sid: String) -> void:
 		for r in c_refs:
 			crefs.append("%s/%s.%s" % [str((r as Dictionary).get("kind", "")),
 				str((r as Dictionary).get("id", "")), str((r as Dictionary).get("field", ""))])
-		text += "\n\n有 %d 份内容的引用字段指向它（%s）：删除后这些字段悬空。" % [
+		text += "\n\n有 %d 份内容的引用字段指向它（%s）：删除后这些地方将找不到这个资产。" % [
 			c_refs.size(), ", ".join(PackedStringArray(crefs.slice(0, 5)))]
 	if erase_will_dangle and not d_refs.is_empty():
-		text += "\n\n草稿（%s）里也在用它：删除后恢复草稿会带回悬空引用。" % \
+		text += "\n\n草稿（%s）也在使用它。删除后恢复草稿，这个资产将无法找到。" % \
 			", ".join(PackedStringArray(d_refs.slice(0, 5)))
 	if not await host._confirm_action("删除资产", text, "删除"):
 		return
@@ -544,7 +544,7 @@ func _mount_row(edef: Dictionary, mid: String) -> Control:
 func _add_mount_row(edef: Dictionary, mounted: Array) -> void:
 	var sel := OptionButton.new()
 	sel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sel.add_item("＋ 挂载功能…")
+	sel.add_item("添加自带功能…")
 	var pool := FunctionDecls.functions(manifest)
 	for k in pool.keys():
 		if mounted.has(str(k)):
@@ -554,7 +554,7 @@ func _add_mount_row(edef: Dictionary, mounted: Array) -> void:
 		sel.set_item_metadata(sel.get_item_count() - 1, str(k))
 	if sel.item_count == 1:
 		sel.disabled = true
-		sel.tooltip_text = "声明池里没有可挂载的新功能了"
+		sel.tooltip_text = "没有其他功能可以添加到这个资产。"
 	sel.item_selected.connect(func(idx: int):
 		if idx == 0:
 			return

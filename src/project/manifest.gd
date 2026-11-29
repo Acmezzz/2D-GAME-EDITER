@@ -65,15 +65,15 @@ static func validate(data: Dictionary) -> Array[Dictionary]:
 static func load_from(project_dir: String) -> Dictionary:
 	var p := project_dir.path_join("editor/editor_manifest.json")
 	if not FileAccess.file_exists(p):
-		return {"_error": "没找到 " + p}
+		return {"_error": "这个文件夹还没有编辑器配置。请选择游戏项目的根文件夹；如果已选对，请让游戏开发者补上这个文件：\n" + p}
 	var f := FileAccess.open(p, FileAccess.READ)
 	if f == null:
-		return {"_error": "无法读取 " + p}
+		return {"_error": "无法读取编辑器配置。请确认这个文件可以打开，再重试：\n" + p}
 	var text := f.get_as_text()
 	f.close()
 	var data = JSON.parse_string(text)
 	if not (data is Dictionary):
-		return {"_error": "清单 JSON 解析失败: " + p}
+		return {"_error": "编辑器配置无法读取。请让游戏开发者检查这个 JSON 文件的格式：\n" + p}
 	data["_dir"] = project_dir
 	data["_manifest_digest"] = text.sha256_text()
 	# 清单 version——缺省补 1，结构演进时有迁移锚点。
@@ -92,7 +92,7 @@ static func load_from(project_dir: String) -> Dictionary:
 		else:
 			warnings.append(msg)
 	if not errors.is_empty():
-		return {"_error": "清单结构无效: " + "; ".join(errors), "_warnings": warnings}
+		return {"_error": "此项目的编辑器配置有误。请把下面的信息交给游戏开发者，修正后重新打开项目：\n" + "\n".join(errors), "_warnings": warnings}
 	# 相对路径 → 绝对路径（assets[] 的图集绝对路径在图鉴归一化里算）
 	data["_maps_dir"] = project_dir.path_join("maps")
 	data["_warnings"] = warnings
@@ -111,7 +111,7 @@ static func load_from(project_dir: String) -> Dictionary:
 		if code == "":
 			continue
 		if taken.has(code):
-			return {"_error": "资产身份码冲突：%s 与 %s 都使用 %s" % [
+			return {"_error": "两个资产使用了同一个 ID：%s、%s（%s）。请让游戏开发者检查配置。" % [
 				taken[code], a.get("id", ""), code], "_warnings": warnings}
 		taken[code] = a.get("id", "")
 	for a in data.get("assets", []):

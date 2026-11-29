@@ -9,7 +9,7 @@ const FrameDialog := preload("res://src/ui/game_frame_dialog.gd")
 static func open(app, preferred := "") -> void:
 	var store := Drafts.new(app)
 	var media := Media.new(store)
-	var shell: Dictionary = app._popup_body("查看 MCP 草稿", "核对尚未发布的地图、内容和项目配置。预览不会替换当前画布。")
+	var shell: Dictionary = app._popup_body("核对草稿", "选择草稿，查看地图和内容有什么改动。预览不会改变当前地图；确认后才会保存到项目。")
 	var pop: PopupPanel = shell.pop
 	pop.name = "MCPDraftReview"
 	FrameDialog.keep_on_focus_loss(pop)
@@ -37,7 +37,7 @@ static func open(app, preferred := "") -> void:
 	body.add_child(buttons)
 	var reload := Kit.button("刷新草稿", Callable(), "ghost")
 	buttons.add_child(reload)
-	var publish := Kit.button("校验并发布此版本", Callable(), "plain")
+	var publish := Kit.button("检查并保存到项目", Callable(), "plain")
 	buttons.add_child(publish)
 	buttons.add_child(Kit.spacer())
 	buttons.add_child(Kit.button("关闭", pop.hide, "primary"))
@@ -53,14 +53,14 @@ static func open(app, preferred := "") -> void:
 			var issues: Array = plan.get("issues", [])
 			status.text = plan.error if issues.is_empty() else "%s · %s" % [plan.error, issues[0].message]
 			return
-		if not await app._confirm_action("发布草稿", "发布所选版本，将写入 %d 个正式目标。" % plan.entries.size(), "发布"):
+		if not await app._confirm_action("保存草稿中的改动", "将把这个版本的改动保存到项目（共 %d 项）。是否继续？" % plan.entries.size(), "保存改动"):
 			return
 		var published: Dictionary = await workbench.invoke("publish", {"draft": id, "revision": revision})
 		if published.has("error"):
 			if is_instance_valid(status):
 				status.text = published.error
 		else:
-			app._set_status("已发布草稿 · %d 个正式目标" % published.files.size()))
+			app._set_status("已保存草稿中的改动，共 %d 项。" % published.files.size()))
 	var render := func():
 		if maps.selected < 0:
 			return
@@ -78,7 +78,7 @@ static func open(app, preferred := "") -> void:
 		preview.visible = not frame.has("error")
 		if preview.visible:
 			preview.texture = ImageTexture.create_from_image(frame.image)
-			status.text = "版本 %d · 地图码 %s · 未发布预览" % [selected.revision, code]
+			status.text = "草稿版本 %d · 地图 ID %s · 尚未保存到项目" % [selected.revision, code]
 		else:
 			status.text = frame.error
 	var show_maps := func(preferred_map: String):
@@ -86,7 +86,7 @@ static func open(app, preferred := "") -> void:
 		preview.hide()
 		difference.clear()
 		if drafts.selected < 0:
-			status.text = "当前项目没有带改动的 MCP 草稿。"
+			status.text = "没有可核对的草稿。"
 			maps.disabled = true
 			publish.disabled = true
 			return
@@ -94,13 +94,13 @@ static func open(app, preferred := "") -> void:
 		var batch := store.state(item)
 		publish.disabled = batch.is_empty()
 		if batch.is_empty():
-			status.text = "草稿版本不可读。"
+			status.text = "无法读取这份草稿。请刷新列表，再选择一份草稿。"
 			return
 		var lines := PackedStringArray()
 		for change in store.difference(batch, item.manifestDigest):
 			lines.append("%s · %s · %s" % [change.get("name", change.id), change.kind, change.operation])
 			if change.baselineConflict:
-				lines.append("  正式版本已变化，无法与原基线对比。")
+				lines.append("  项目里的版本已改动，无法与创建草稿时的版本对比。")
 			for field in change.fields:
 				lines.append("  %s：%s → %s" % [field.path, JSON.stringify(field.before), JSON.stringify(field.after)])
 		difference.text = "\n".join(lines)

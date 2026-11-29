@@ -16,7 +16,7 @@ static func open(app, layer_id: String) -> void:
 	var original: Dictionary = layer.get("visualStyle", {}).duplicate(true)
 	var pool := Styles.styles(app.manifest)
 	var shell: Dictionary = app._popup_body("视觉样式 · " + str(layer.name),
-		"选择游戏提供的样式。改参数后可按秒预览，再决定是否应用到图层。", true)
+		"选择游戏提供的画面效果，例如水面波浪。改参数后可预览指定时刻，再决定是否应用。", true)
 	var pop: PopupPanel = shell.pop
 	FrameDialog.keep_on_focus_loss(pop)
 	var body: VBoxContainer = shell.body
@@ -87,7 +87,7 @@ static func open(app, layer_id: String) -> void:
 		if not result.is_empty():
 			Frame.open_style(app, layer_id, result.value, pop), "ghost")
 	preview.disabled = not Frame.available(app)
-	preview.tooltip_text = "游戏项目声明 mapFrame 后可预览。" if preview.disabled else ""
+	preview.tooltip_text = "游戏还没有提供地图画面预览。可先保存样式，再在游戏中查看。" if preview.disabled else ""
 	var actions := Kit.popup_buttons(apply, pop.hide, "应用样式")
 	actions.add_child(preview)
 	actions.move_child(preview, 1)

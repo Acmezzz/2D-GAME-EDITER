@@ -72,7 +72,7 @@ func build_graph() -> Control:
 	if spr == null:
 		_graph_instance = null
 		graph = null
-		box.add_child(Kit.empty_state("◇", "选一个实例", "从左侧实例列表或「地图定位」选择。"))
+		box.add_child(Kit.empty_state("◇", "选一个实例", "点击左侧列表里的实体，也可在「地图定位」里点选。"))
 		return box
 	var fns := _current_fns()
 	var can_add := not _function_index().is_empty()
@@ -82,11 +82,11 @@ func build_graph() -> Control:
 	var add := Kit.button("添加功能…", func(): _open_candidates(-1, _free_position(_graph_point(graph.size * 0.35))), "primary")
 	add.disabled = not can_add
 	if add.disabled:
-		add.tooltip_text = "游戏工程尚未声明可添加的功能。"
+		add.tooltip_text = "这个项目还没有可用功能。请让游戏开发者添加功能，再重新打开项目。"
 	bar.add_child(add)
 	if not fns.is_empty():
-		bar.add_child(Kit.button("追加全部绑定到其他实例…", _copy_bindings, "ghost"))
-	box.add_child(Kit.hint_label("双击或右键空白处添加。拖标题排版；点卡片编辑，＋在该节点后插入。", 240))
+		bar.add_child(Kit.button("把功能用到其他实例…", _copy_bindings, "ghost"))
+	box.add_child(Kit.hint_label("双击或右击空白处添加功能。点节点填写内容，拖动只改位置；选中节点后，用 ↑↓ 调整执行顺序。连线会自动更新。", 240))
 
 	if spr == _graph_instance and is_instance_valid(graph):
 		_graph_offset = graph.scroll_offset
@@ -233,7 +233,7 @@ func _build_fn_node(i: int, row: Dictionary, at: Vector2, can_add: bool) -> Grap
 		if current >= 0:
 			_open_candidates(current, _free_position(node.position_offset + Vector2(node.size.x + 28, 0))), "ghost")
 	plus.name = "InsertBinding"
-	plus.tooltip_text = "在此节点后插入功能"
+	plus.tooltip_text = "在这项功能之后插入一项新功能"
 	plus.disabled = not can_add
 	line.add_child(plus)
 	# 可见端口只给自动绘制的连线用；不接手工连接信号。
@@ -269,7 +269,7 @@ func build_actions() -> Control:
 
 func _timing_name(row: Dictionary) -> String:
 	var code := str(row.get("trigger", ""))
-	return "默认时机" if code.is_empty() else str(FunctionDecls.trigger_options(manifest, _resolve_fn(row).id).get(code, code))
+	return "由游戏决定" if code.is_empty() else str(FunctionDecls.trigger_options(manifest, _resolve_fn(row).id).get(code, code))
 
 func _node_card(label: String, choose: Callable, selected: bool) -> Button:
 	var entry := Kit.button(label, choose, "toggle")
@@ -300,14 +300,14 @@ func _set_card_caption(entry: Button, i: int, row: Dictionary) -> void:
 		title = str(host.read_content_staged(id, content).get("name", ""))
 	if title == "":
 		title = content
-	var name_ := title if title != "" else "未绑定内容"
+	var name_ := title if title != "" else "尚未填写内容"
 	var badges := PackedStringArray()
 	if row.get("parallel", false):
 		badges.append("并行")
 	if not row.get("enabled", true):
 		badges.append("停用")
 	if _mount_state(_current_fns(), str(row.get("fn", ""))) == i:
-		badges.append("类型自带")
+		badges.append("资产自带")
 	var text := "#%d  %s\n%s" % [i + 1, label, name_]
 	if not badges.is_empty():
 		text += "\n" + " · ".join(badges)
@@ -319,7 +319,7 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 	var id: String = _resolve_fn(row).id
 	var trg := OptionButton.new()
 	trg.fit_to_longest_item = false
-	trg.add_item("默认时机")
+	trg.add_item("由游戏决定")
 	trg.set_item_metadata(0, "")
 	var current: String = row.get("trigger", "")
 	var chosen := 0
@@ -334,11 +334,12 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 		trg.set_item_metadata(chosen, current)
 	trg.select(chosen)
 	trg.item_selected.connect(func(n: int): _set_trigger(tok, str(trg.get_item_metadata(n))))
-	box.add_child(Kit.field_row("#%d 时机" % (i + 1), trg, 70))
+	box.add_child(Kit.field_row("#%d 触发时机" % (i + 1), trg, 70))
 	var settings := Kit.hbox(6)
 	box.add_child(settings)
 	var parallel := CheckBox.new()
 	parallel.text = "并行"
+	parallel.tooltip_text = "标记为与同一时机的其他功能并行；由游戏执行。"
 	parallel.button_pressed = row.get("parallel", false)
 	parallel.toggled.connect(func(v: bool): _set_parallel(tok, v))
 	settings.add_child(parallel)
@@ -348,9 +349,13 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 	enabled.toggled.connect(func(v: bool): _set_enabled(tok, v))
 	settings.add_child(enabled)
 	if i > 0:
-		settings.add_child(Kit.button("↑", func(): _move_token(tok, -1), "ghost"))
+		var earlier := Kit.button("↑", func(): _move_token(tok, -1), "ghost")
+		earlier.tooltip_text = "将此功能的执行顺序提前一位"
+		settings.add_child(earlier)
 	if i + 1 < total:
-		settings.add_child(Kit.button("↓", func(): _move_token(tok, 1), "ghost"))
+		var later := Kit.button("↓", func(): _move_token(tok, 1), "ghost")
+		later.tooltip_text = "将此功能的执行顺序延后一位"
+		settings.add_child(later)
 	var commands := Kit.hbox(6)
 	box.add_child(commands)
 	commands.add_child(Kit.button("选择已有内容…", func():
@@ -359,9 +364,11 @@ func _add_selected_actions(box: VBoxContainer, row: Dictionary, tok: Dictionary,
 			_open_lib(at), "ghost"))
 	var mounted := _mount_state(_current_fns(), tok.code)
 	if mounted == -2:
-		commands.add_child(Kit.button("设为类型自带", func(): _choose_mount(tok), "ghost"))
+		var use_as_default := Kit.button("将此节点用作自带功能", func(): _choose_mount(tok), "ghost")
+		use_as_default.tooltip_text = "此操作只影响当前实例。其他实例和资产设置不会改变。"
+		commands.add_child(use_as_default)
 	elif mounted != i:
-		commands.add_child(Kit.del_button(func(): _delete_fn(_fn_index_of(_current_fns(), tok)), "移除此绑定；内容留在库中"))
+		commands.add_child(Kit.del_button(func(): _delete_fn(_fn_index_of(_current_fns(), tok)), "从此实例移除功能；内容仍保存在内容库。"))
 
 func _open_candidates(after: int, at_position: Vector2) -> void:
 	if not commit():
@@ -373,7 +380,7 @@ func _open_candidates(after: int, at_position: Vector2) -> void:
 	var snapshot: Dictionary = app.canvas.map_data
 	var candidates := Catalog.functions(manifest, fns, snapshot, trigger, _recent_functions)
 	var shell: Dictionary = app._popup_body("添加功能",
-		"插入位置：%s。按当前时机和本图使用情况排序，可切换查看其他时机。" % ("末尾" if after < 0 else "#%d 之后" % (after + 1)), true)
+		"添加位置：%s。列表优先显示适合当前触发时机、在这张地图用过的功能。" % ("末尾" if after < 0 else "#%d 之后" % (after + 1)), true)
 	var body: VBoxContainer = shell.body
 	var popup: PopupPanel = shell.pop
 	var filter := LineEdit.new()
@@ -385,7 +392,7 @@ func _open_candidates(after: int, at_position: Vector2) -> void:
 		library_scope.add_item(label)
 	body.add_child(library_scope)
 	var scope := CheckBox.new()
-	scope.text = "只看支持当前时机的功能"
+	scope.text = "只看支持当前触发时机的功能"
 	scope.disabled = trigger == ""
 	scope.set_pressed_no_signal(trigger != "" and candidates.any(func(row): return row.compatible))
 	scope.visible = trigger != ""
@@ -429,7 +436,7 @@ func _open_candidates(after: int, at_position: Vector2) -> void:
 		info.text = "%d / %d 个可添加功能" % [list.item_count, candidates.size()]
 		if add.disabled:
 			info.text = "当前筛选没有可添加的功能；可查看全部可添加功能或清空搜索。" if not candidates.is_empty() else \
-				"没有可添加的功能。不可重复的功能已在此实例上。"
+				"没有其他功能可以添加。不能重复添加的功能已在这个实例上。"
 	library_scope.item_selected.connect(func(_index: int): populate.call())
 	scope.toggled.connect(func(_on: bool): populate.call())
 	filter.text_changed.connect(func(_text: String): populate.call())
@@ -448,8 +455,8 @@ func _copy_bindings() -> void:
 	var source := _current_fns().duplicate(true)
 	var mounts := _mount_codes()
 	var current: Callable = app._map_file_ctrl.document_guard(false)
-	var shell: Dictionary = app._popup_body("追加全部绑定",
-		"同图、同资产的实例可复用这些绑定。已有的单次功能会跳过；内容 ID 继续共享。", true)
+	var shell: Dictionary = app._popup_body("把功能用到其他实例",
+		"选择这张地图上的同类实例。添加功能后，这些实例共用原来的内容；编辑内容会影响所有使用它的实例。不可重复添加的功能会自动跳过。", true)
 	var body: VBoxContainer = shell.body
 	var pop: PopupPanel = shell.pop
 	var list := ItemList.new()
@@ -458,7 +465,7 @@ func _copy_bindings() -> void:
 	body.add_child(list)
 	for item in host._entities():
 		if item.node != from and item.asset == from.asset and not app.canvas.is_layer_code_locked(item.node.layer_id):
-			var i := list.add_item("%s · %s" % [item.code, str(Vector2i(item.position))])
+			var i := list.add_item("%s · %s · %s" % [item.name, item.code, str(Vector2i(item.position))])
 			list.set_item_metadata(i, item.code)
 	var notice := Kit.hint_label("已选 0 个目标。", 440)
 	body.add_child(notice)
@@ -473,7 +480,7 @@ func _copy_bindings() -> void:
 		for i in selected:
 			var node := host._find_ent(str(list.get_item_metadata(i))) as EntityNode
 			if node == null or app.canvas.is_layer_code_locked(node.layer_id):
-				notice.text = "有已选实例不能编辑，未改动任何绑定。请重新打开并检查图层锁定。"
+				notice.text = "选择里有不能编辑的实例。请检查它是否已删除，或所在图层是否锁定，再重新选择。"
 				return
 			nodes.append(node)
 		var history: Dictionary = app.canvas._undo_history_ctrl.inst_rows(nodes)
@@ -511,8 +518,8 @@ func _copy_bindings() -> void:
 			app.canvas._mark_ents()
 			_refresh_all()
 		pop.hide()
-		app._set_status("追加了 %d 条绑定 · 与原条目共用内容" % count)
-	body.add_child(Kit.popup_buttons(apply, pop.hide, "追加到所选实例"))
+		app._set_status("已添加 %d 项功能，并与原实例共用内容。" % count)
+	body.add_child(Kit.popup_buttons(apply, pop.hide, "添加到所选实例"))
 	app._open_popup(pop)
 
 func _function_index() -> Dictionary:
@@ -678,7 +685,7 @@ func _add_fn(fn_id: String, after := -1, trigger := "", at: Variant = null) -> v
 		return
 	var mounted := _mount_state(fns, code)
 	if mounted == -2:
-		app._set_status("请先标记这项功能的类型自带行。")
+		app._set_status("请先在现有节点中选择哪一项用作自带功能。")
 		return
 	var next := {"fn": code, "content": "", "name": "", "order": fns.size() + 1, "parallel": false}
 	if repeatable:

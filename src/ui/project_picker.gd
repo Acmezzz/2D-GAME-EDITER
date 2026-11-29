@@ -71,7 +71,7 @@ func show_picker(err := "") -> void:
 	var v := Kit.vbox(14)
 	card.add_child(v)
 	v.add_child(Kit.text_label(str(ProjectSettings.get_setting("application/config/name")), Th.TEXT, 26))
-	v.add_child(Kit.hint_label("打开游戏工程，编辑关卡、实例内容和资产。", 520))
+	v.add_child(Kit.hint_label("打开游戏项目，开始画地图、摆放角色和物件、添加功能。", 520))
 	if err != "":
 		v.add_child(Kit.wrap_label(err, 520, Th.ERR))
 	var head := Kit.hbox(12)
@@ -80,7 +80,7 @@ func show_picker(err := "") -> void:
 	head.add_child(Kit.button("打开项目文件夹…", _pick_project, "primary"))
 	v.add_child(head)
 	if host.project_dirs.is_empty():
-		var empty := Kit.empty_state("", "还没有项目", "选择包含 editor/editor_manifest.json 的游戏工程目录。")
+		var empty := Kit.empty_state("", "还没有项目", "点击「打开项目文件夹」，选择已接入编辑器的游戏项目。")
 		empty.custom_minimum_size.y = 106
 		v.add_child(empty)
 		return

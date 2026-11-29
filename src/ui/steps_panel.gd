@@ -102,7 +102,7 @@ static func _mem_key(fn_code: String, cid: String) -> String:
 	return fn_code + "\u0001" + cid
 
 ## 打开演出子面板：绑定已有内容就地编辑；空绑定**首次实际改动才预留内容 ID**（D1/A2）。
-## E1：默认弹出独立窗口；可停靠到内容页底部或画布下方，也可随时独立展开。
+## E1：默认弹出独立窗口；可停靠到内容页底部或画布下方，也可随时打开为独立窗口。
 ## 三种形态共用同一控制器/工作副本/结构版本，切换只换宿主容器，不重建数据。
 func _open_steps_editor(i: int) -> void:
 	if not host.commit_fields():
@@ -242,7 +242,7 @@ func _steps_mount(mem: Dictionary) -> void:
 			_rebuild_steps_all()
 			return true)
 		if select.item_count > 1:
-			body.add_child(Kit.field_row("本图候选", select, 96))
+			body.add_child(Kit.field_row("从哪张地图选目标", select, 96))
 		else:
 			select.free()
 	_build_steps_tabs(body)
@@ -308,11 +308,11 @@ func _steps_mount(mem: Dictionary) -> void:
 	if _steps_dock_where == "popup":
 		app._open_popup(_steps_pop, Vector2i(642, 0))
 
-## 弹窗形态的头部行：标题右侧挂「停靠下方」（搬进内容页底部，同一控制器）
+## 弹窗形态的头部行：标题右侧挂「放到下方」（搬进内容页底部，同一控制器）
 func _build_steps_popup_head(body: VBoxContainer) -> void:
 	var row := Kit.hbox(8)
-	var dock_btn := Kit.button("停靠下方", func(): _dock_and_show("content"), "ghost")
-	dock_btn.tooltip_text = "把演出面板停靠到内容页底部：表单和步骤同屏对照（步骤与播放头不变）"
+	var dock_btn := Kit.button("放到下方", func(): _dock_and_show("content"), "ghost")
+	dock_btn.tooltip_text = "把演出放到内容页底部，方便一边改参数一边看步骤。"
 	row.add_child(Kit.spacer())
 	_add_history_buttons(row)
 	row.add_child(dock_btn)
@@ -326,18 +326,18 @@ func _build_steps_head(head: HBoxContainer) -> void:
 		FunctionDecls.function_name(manifest, _steps_fn_id)))
 	head.add_child(Kit.spacer())
 	_add_history_buttons(head)
-	var cv_btn := Kit.button("停靠画布", func(): _dock_and_show("canvas"), "ghost")
-	cv_btn.tooltip_text = "搬动画布下方并切到关卡视图：边看实例边对步骤（内容表单让位，数据不变）"
+	var cv_btn := Kit.button("移到地图下方", func(): _dock_and_show("canvas"), "ghost")
+	cv_btn.tooltip_text = "切到地图页，把演出放在画布下方，方便对照地图上的实体。"
 	cv_btn.add_theme_font_size_override("font_size", Th.FS_META)
 	cv_btn.set_meta("where", "canvas")
 	head.add_child(cv_btn)
-	var ct_btn := Kit.button("停靠内容", func(): _dock_and_show("content"), "ghost")
-	ct_btn.tooltip_text = "搬回内容页底部并切到内容视图（步骤与播放头不变）"
+	var ct_btn := Kit.button("移到内容页下方", func(): _dock_and_show("content"), "ghost")
+	ct_btn.tooltip_text = "切到内容页，把演出放到表单下方。"
 	ct_btn.add_theme_font_size_override("font_size", Th.FS_META)
 	ct_btn.set_meta("where", "content")
 	head.add_child(ct_btn)
-	var pop_btn := Kit.button("独立展开", func(): _steps_set_dock_where("popup"), "ghost")
-	pop_btn.tooltip_text = "把演出面板搬回独立窗口（步骤与播放头不变）"
+	var pop_btn := Kit.button("打开为独立窗口", func(): _steps_set_dock_where("popup"), "ghost")
+	pop_btn.tooltip_text = "在独立窗口中继续编辑这段演出。"
 	pop_btn.add_theme_font_size_override("font_size", Th.FS_META)
 	head.add_child(pop_btn)
 	head.add_child(Kit.button("收起", func(): _steps_close_dock(), "ghost"))
@@ -490,7 +490,7 @@ func revalidate_dock() -> void:
 		return
 	_steps_remember()
 	_teardown_steps_host()
-	app._set_status("演出面板已收起：当前选中/绑定已不是它编辑的那份内容")
+	app._set_status("已收起演出。重新选中对应功能后，可以再次打开它。")
 
 ## 惰性建停靠容器：挂进内容页 / 画布底部预留的停靠位（让出高度，不覆盖表单）。
 func _ensure_dock(where: String) -> Dictionary:
@@ -567,9 +567,9 @@ func _build_steps_tabs(parent: Control) -> void:
 		b.set_meta("view", str(pair[1]))
 		_steps_tabs.add_child(b)
 	if GamePreview.supports(manifest, TIMELINE_FRAME):
-		var render := Kit.button("游戏演出画面…", _open_game_frame, "ghost")
+		var render := Kit.button("预览指定时刻的画面…", _open_game_frame, "ghost")
 		render.name = "TimelineGamePreview"
-		render.tooltip_text = "从播放头开始取样，可以直接输入其他时刻；使用已应用的步骤和当前暂存内容。"
+		render.tooltip_text = "默认预览时间轴上当前的位置。也可以输入另一个时间，查看游戏在那一刻的画面。"
 		_steps_tabs.add_child(render)
 	parent.add_child(_steps_tabs)
 
@@ -585,10 +585,10 @@ func _open_game_frame() -> void:
 	var capture := func(preset: String, input: String) -> Dictionary:
 		var value := input.strip_edges()
 		if not value.is_valid_float():
-			return {"error": "请输入有效的非负取样位置。"}
+			return {"error": "请输入 0 或大于 0 的时间。"}
 		var raw := value.to_float()
 		if not is_finite(raw) or raw < 0.0:
-			return {"error": "请输入有效的非负取样位置。"}
+			return {"error": "请输入 0 或大于 0 的时间。"}
 		# Read without updating the form's optimistic write baseline.
 		var data: Dictionary = host.read_content_staged(_steps_fn_id, _steps_cid) if _steps_cid != "" else _steps_data()
 		if data.is_empty():
@@ -613,11 +613,11 @@ func _open_game_frame() -> void:
 				and (_steps_cid == "" or host.read_content_staged(_steps_fn_id, _steps_cid) == data)
 		return {"subject": subject, "default_size": Vector2(1280, 720), "current": matches,
 			"summary": " · %s %s" % [value, clock.timebase]}
-	FrameDialog.open(app, TIMELINE_FRAME, {"title": "游戏演出画面预览", "button": "渲染取样",
-		"hint": "用已应用的演出内容和本图暂存数据，由游戏渲染选定时刻。",
+	FrameDialog.open(app, TIMELINE_FRAME, {"title": "演出画面预览", "button": "生成预览",
+		"hint": "游戏会使用当前演出和地图，生成所选时刻的画面。预览不会保存改动。",
 		"prefix": "TimelineGamePreview", "default_label": "默认 1280 × 720",
 		"sample": {"unit": _steps_timebase(), "value": timeline.playhead},
-		"initial": "起始位置来自播放头；在此修改取样位置不会移动播放头。"}, capture, valid)
+		"initial": "默认使用时间轴上的当前位置；改动这里的时间不会移动时间轴上的指针。"}, capture, valid)
 
 func _set_steps_view(mode: String) -> bool:
 	if mode != "list" and mode != "timeline":
@@ -815,13 +815,13 @@ func _rebuild_steps_list(arr: Array) -> void:
 	actions.add_child(copy)
 	var paste := Kit.button("粘贴段落…", _paste_segment, "ghost")
 	paste.disabled = _copied_segment.is_empty() or _segment_scope != _current_segment_scope()
-	paste.tooltip_text = "追加已复制的步骤；可在同项目、同功能及同地图作用域内复用"
+	paste.tooltip_text = "追加已复制的步骤；可粘贴到同一项目、同一功能且使用同一张地图的演出里"
 	actions.add_child(paste)
 	var shift := Kit.button("调整一段的时间…", _retime_segment, "ghost")
 	shift.disabled = arr.is_empty()
 	actions.add_child(shift)
 	if arr.is_empty():
-		_steps_list.add_child(Kit.hint_label("（空演出：添加步骤开始排）", 320))
+		_steps_list.add_child(Kit.hint_label("还没有演出步骤。点「添加步骤」开始。", 320))
 	var last_page := maxi(0, ceili(float(arr.size()) / STEPS_PAGE_SIZE) - 1)
 	_steps_page = mini(_steps_page, last_page)
 	var first := _steps_page * STEPS_PAGE_SIZE
@@ -921,7 +921,7 @@ func _retime_segment() -> void:
 	body.add_child(Kit.field_row("末步序号", last, 92))
 	body.add_child(Kit.field_row("偏移量", shift, 92))
 	body.add_child(Kit.field_row("固定间隔", spacing, 92))
-	body.add_child(Kit.hint_label("单位：%s。范围外步骤保留原生效时间。" % _steps_timebase(), 340))
+	body.add_child(Kit.hint_label("单位：%s。范围外的步骤仍在原时间执行。" % _steps_timebase(), 340))
 	_segment_dialog("调整演出段落", "应用时间", body, func():
 		var edit := _steps_edit()
 		if rev != _steps_rev or edit.data.get("steps", []) != steps:
@@ -1020,7 +1020,7 @@ func _sync_steps_clock(data: Dictionary) -> void:
 	var audio_value := str(fields.get(str(refs.get("audioField", "")), ""))
 	_steps_audio = AudioDecls.by_code(manifest, audio_value)
 	if audio_value != "" and _steps_audio.is_empty():
-		_steps_clock_missing.append("音频码无法解析：%s" % audio_value)
+		_steps_clock_missing.append("找不到此音频：%s" % audio_value)
 	if is_instance_valid(_steps_tl):
 		_steps_tl.set_clock(_steps_clock)
 		if not _steps_audio.is_empty():
@@ -1212,8 +1212,8 @@ func _rebuild_steps_form(arr: Array) -> void:
 			_steps_add(str(pick.get_item_metadata(pick.selected)), true))
 	at_head.tooltip_text = "在当前播放头时间放置新步骤，保留原有步骤时间"
 	add_row.add_child(at_head)
-	var reload_btn := Kit.button("重读步骤", _reload_steps, "ghost")
-	reload_btn.tooltip_text = "放弃尚未写入的步骤输入，重读当前内容"
+	var reload_btn := Kit.button("重新载入步骤", _reload_steps, "ghost")
+	reload_btn.tooltip_text = "放弃步骤里还没保存的输入，重新载入演出内容。"
 	add_row.add_child(reload_btn)
 	box.add_child(add_row)
 	# 时间轴警告（负 at/duration、同轨重叠）：只提示不阻断
@@ -1287,7 +1287,7 @@ func _step_field_row(fd: Dictionary, sfd: Dictionary, siblings: Array, shown: Di
 			d["_mapKey"] = tk
 	var check_pair := func(values: Dictionary) -> bool:
 		if paired and RefFields.paired_map_value(fd, siblings, values) != tk:
-			app._set_status("配对地图已改，请重新打开步骤表单后选择引用")
+			app._set_status("关联地图已更改。请重新打开这个步骤，再选择目标。")
 			return false
 		return true
 	var changes_scope := RefFields.scopes_other_fields(str(fd.get("id", "")), siblings)
@@ -1310,11 +1310,11 @@ func _step_field_row(fd: Dictionary, sfd: Dictionary, siblings: Array, shown: Di
 		field_row.tooltip_text = tip
 	var pickable := FieldWidgets.wants_canvas_pick(fd) and (not _project_scope or tk != "")
 	if pickable and not FieldWidgets.ordered_frame_pick(fd) and not bool(fd.get("multiple", false)) and host._form.can_pick_on_canvas(tk):
-		var pick := Kit.button("画布选…", func(): _pick_step_ref(fd, apply), "ghost")
-		pick.tooltip_text = "临时切到画布点一个实例；确认才写入这一步，取消不改当前值" \
-			if not FieldWidgets.wants_edge_pick(fd) else "临时切到画布点一条格边；确认才写入这一步，取消不改当前值"
+		var pick := Kit.button("在地图上选…", func(): _pick_step_ref(fd, apply), "ghost")
+		pick.tooltip_text = "在地图上点击要使用的实体，再点「确认」。按 Esc 取消。" \
+			if not FieldWidgets.wants_edge_pick(fd) else "点击两个格子的交界处，再点「确认」。按 Esc 取消。"
 		if FieldWidgets.wants_cell_pick(fd):
-			pick.tooltip_text = "临时切到画布点格图里的一格（按多边形命中）；确认才写入这一步，取消不改当前值"
+			pick.tooltip_text = "点击格图中要用的格子，再点「确认」。按 Esc 取消。"
 		pick.add_theme_font_size_override("font_size", Th.FS_META)
 		field_row.add_child(pick)
 	if FieldWidgets.wants_frame_pick(fd) and FieldWidgets.frame_value_available(fd, built):
@@ -1413,17 +1413,17 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 	# 起点
 	var at_edit := LineEdit.new()
 	at_edit.custom_minimum_size = Vector2(74, 0)
-	at_edit.placeholder_text = "随前序"
+	at_edit.placeholder_text = "自动开始"
 	at_edit.text = _num_text(st.get("at", null)) if has_at else ""
-	at_edit.tooltip_text = "留空 = 随前序（接着上一阻塞步骤结束）；填 0 = 从零开始"
+	at_edit.tooltip_text = "留空：等同一轨道前面需要等待的步骤结束；没有要等的步骤就从头开始。填 0：从演出开头开始。"
 	var at_commit := _bind_time_input(at_edit, tok, "at")
-	row.add_child(Kit.text_label("起点", Th.TEXT_DIM, Th.FS_META))
+	row.add_child(Kit.text_label("开始时间", Th.TEXT_DIM, Th.FS_META))
 	row.add_child(at_edit)
 	# 时长
 	var dur_edit := LineEdit.new()
 	dur_edit.custom_minimum_size = Vector2(64, 0)
 	dur_edit.text = _num_text(eff.get("duration", 0.0))
-	dur_edit.tooltip_text = "持续时长；0 = 瞬发（不占时）"
+	dur_edit.tooltip_text = "这一步持续多久。填 0 表示不占用时间。"
 	var duration_commit := _bind_time_input(dur_edit, tok, "duration")
 	row.add_child(Kit.text_label("时长", Th.TEXT_DIM, Th.FS_META))
 	row.add_child(dur_edit)
@@ -1434,7 +1434,7 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 	trk.step = 1
 	trk.value = int(eff.get("track", 0))
 	trk.custom_minimum_size = Vector2(60, 0)
-	trk.tooltip_text = "轨道号；同轨按起点排序，重叠只警告"
+	trk.tooltip_text = "同一轨道的步骤按开始时间显示。步骤有重叠时会提示，但不会阻止保存。"
 	var rev_trk := _steps_rev
 	var initial_track := int(trk.value)
 	var flush_track := FieldWidgets.spin_text_flush(trk)
@@ -1451,9 +1451,9 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 	row.add_child(trk)
 	# 阻塞
 	var blk := CheckBox.new()
-	blk.text = "阻塞"
+	blk.text = "等待此步骤结束"
 	blk.button_pressed = bool(eff.get("blocking", true))
-	blk.tooltip_text = "阻塞 = 后续步骤等这一步结束；关掉则同刻继续"
+	blk.tooltip_text = "勾选后，同轨道中未填写开始时间的后续步骤会等这一步结束；已经填写的开始时间不变。"
 	var rev_blk := _steps_rev
 	blk.toggled.connect(func(v: bool):
 		if rev_blk == _steps_rev:
@@ -1463,7 +1463,7 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 	var new_trk := Kit.button("移至新轨", func():
 		if rev_new == _steps_rev:
 			_apply_time_patch(tok, {"track": _next_track()}, []), "ghost")
-	new_trk.tooltip_text = "轨号取当前最大值 + 1（新轨在时间轴底部）"
+	new_trk.tooltip_text = "在时间轴底部加一条轨道，并把这一步移过去。"
 	row.add_child(new_trk)
 	# 拍基：显式对齐到声明细分格（既有拍数精度不自动改，D2）
 	if _steps_clock != null and str(_steps_clock.timebase) == "beats" and _steps_clock.is_ready():
@@ -1472,7 +1472,7 @@ func _steps_time_row(arr: Array, tok: Dictionary) -> Dictionary:
 		var align := Kit.button("对齐 1/%d 拍" % int(roundf(1.0 / grid)), func():
 			if rev_align == _steps_rev:
 				_quantize_step(tok, grid), "ghost")
-		align.tooltip_text = "把这一步的 at/duration 对齐到声明的每拍格数"
+		align.tooltip_text = "将开始时间和时长对齐到拍子的细分刻度。"
 		row.add_child(align)
 	body.add_child(row)
 	return {"control": box, "commits": [at_commit, duration_commit, track_commit]}
@@ -1496,7 +1496,7 @@ func _steps_clock_box(arr: Array, shown: Dictionary) -> Control:
 	if tb == "frames":
 		var frac: Array = TimelineClock.fractional_frames(arr)
 		if not frac.is_empty():
-			box.add_child(Kit.hint_label("⚠ %d 处小数帧待修（at/duration 应为整数帧）" % frac.size(), 320))
+			box.add_child(Kit.hint_label("⚠ %d 处时间不是整帧，可以用「取整」修正" % frac.size(), 320))
 			for f in frac:
 				var fi := int(f.index)
 				var nm := _step_name_of(str((arr[fi] as Dictionary).get("step", ""))) \
@@ -1508,7 +1508,7 @@ func _steps_clock_box(arr: Array, shown: Dictionary) -> Control:
 				flabel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				frow.add_child(flabel)
 				var fix := Kit.button("取整", func(): _quantize_step({"steps": shown.steps, "index": fi}, 1.0), "ghost")
-				fix.tooltip_text = "只把这一步的 at/duration 四舍五入到整帧"
+				fix.tooltip_text = "把当前步骤的开始时间和时长四舍五入到整帧。"
 				frow.add_child(fix)
 				box.add_child(frow)
 	# 拍基：既有拍数精度不动（底层保留），只有显式「对齐格」才量化选中步骤——

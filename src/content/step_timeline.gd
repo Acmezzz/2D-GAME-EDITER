@@ -201,17 +201,17 @@ static func warnings(steps: Array, limit := MAX_WARNINGS) -> Array:
 		if st.has("at") and float(st.get("at", 0.0)) < 0.0:
 			total += 1
 			if limit <= 0 or out.size() < limit:
-				out.append("第 %d 步 at 为负（时间轴里拖回 0 起）" % (i + 1))
+				out.append("第 %d 步开始时间小于 0。请把它拖回时间轴起点或更晚的位置。" % (i + 1))
 		if st.has("duration") and float(st.get("duration", 0.0)) < 0.0:
 			total += 1
 			if limit <= 0 or out.size() < limit:
-				out.append("第 %d 步 duration 为负（拖右缘改回非负）" % (i + 1))
+				out.append("第 %d 步的时长小于 0。请在步骤里填写 0 或更大的时长。" % (i + 1))
 	total += int(overlap_summary(tl).count)
 	var pairs := conflicts_of(tl, -1 if limit <= 0 else maxi(0, limit - out.size()))
 	for pair in pairs:
 		if limit > 0 and out.size() >= limit:
 			break
-		out.append("第 %d / %d 步同轨重叠（改 at 或换轨）" % [
+		out.append("第 %d 步和第 %d 步在同一轨道上重叠。可以改开始时间或换轨道。" % [
 			int((pair as Dictionary).get("a", 0)) + 1,
 			int((pair as Dictionary).get("b", 0)) + 1,
 		])

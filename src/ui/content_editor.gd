@@ -131,16 +131,16 @@ func _build_left() -> Control:
 	var col := Kit.vbox(10)
 	box.add_child(col)
 
-	col.add_child(Kit.section_label("项目内容"))
-	col.add_child(Kit.button("打开项目内容库…", open_project_library, "plain"))
-	col.add_child(Kit.button("屏幕界面…", func():
+	col.add_child(Kit.section_label("跨地图使用的内容"))
+	col.add_child(Kit.button("项目内容库…", open_project_library, "plain"))
+	col.add_child(Kit.button("编辑游戏界面…", func():
 		if commit_fields():
 			ReferenceViewLibrary.open(app, "", {"layout": true}), "plain"))
 	var references := Kit.hbox(6)
-	var sizes := Kit.button("参考画幅…", func():
+	var sizes := Kit.button("屏幕尺寸预设…", func():
 		if commit_fields():
 			ViewportLibrary.open(app), "ghost")
-	var views := Kit.button("参考视图…", func():
+	var views := Kit.button("参考图与热点…", func():
 		if commit_fields():
 			ReferenceViewLibrary.open(app, "", {"layout": false}), "ghost")
 	for button in [sizes, views]:
@@ -149,7 +149,7 @@ func _build_left() -> Control:
 	col.add_child(references)
 	col.add_child(Kit.divider())
 	var head := Kit.hbox(6)
-	_left_title = Kit.clipped_label("地图实例", Th.TEXT, Th.FS_MD)
+	_left_title = Kit.clipped_label("已摆放的实体", Th.TEXT, Th.FS_MD)
 	_left_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_left_title)
 	_instance_count = Kit.text_label("", Th.TEXT_DIM, Th.FS_SMALL)
@@ -159,7 +159,7 @@ func _build_left() -> Control:
 	# E2 筛选：名称/实例码 + 层 + 资产。列表长时按需收窄，不改数据、不动选中。
 	var frow := Kit.vbox(4)
 	_filter_edit = LineEdit.new()
-	_filter_edit.placeholder_text = "筛选：名称或实例码"
+	_filter_edit.placeholder_text = "搜索实体名称或实例 ID"
 	_filter_edit.clear_button_enabled = true
 	_filter_edit.text_changed.connect(func(t: String):
 		_filter_text = t
@@ -171,13 +171,13 @@ func _build_left() -> Control:
 	layer_opt.fit_to_longest_item = false
 	layer_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	layer_opt.custom_minimum_size.x = 88
-	layer_opt.tooltip_text = "按图层收窄实例列表（不影响画布选中）"
+	layer_opt.tooltip_text = "只筛选左侧列表，不改变地图上选中的实体。"
 	var asset_opt := OptionButton.new()
 	asset_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	asset_opt.fit_to_longest_item = false
 	asset_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	asset_opt.custom_minimum_size.x = 88
-	asset_opt.tooltip_text = "按资产类型收窄实例列表"
+	asset_opt.tooltip_text = "只显示选中类型的实体。"
 	# 选项在每次刷新列表时按当前图重建（层/资产随切图变化）
 	var refill_opts := func():
 		var keep_l := _filter_layer
@@ -527,7 +527,7 @@ func _rebuild_rows() -> void:
 	var all_n: int = _entities().size()
 	# 标题以画布实际加载的地图为准（app.cur_map_name 在切图协程里可能短暂超前/滞后）
 	var map_name := str(app.canvas.cur_map_name) if str(app.canvas.cur_map_name) != "" else "未命名"
-	_left_title.text = "地图实例"
+	_left_title.text = "已摆放的实体"
 	_left_title.tooltip_text = map_name
 	_instance_count.text = str(all_n) if ents.size() == all_n else "%d/%d" % [ents.size(), all_n]
 
@@ -540,7 +540,7 @@ func _rebuild_rows() -> void:
 				if not app._in_project_view():
 					app._layout_ctrl.set_asset_category("entities")))
 		else:
-			_rows_box.add_child(Kit.empty_state("⌕", "筛选没有命中",
+			_rows_box.add_child(Kit.empty_state("⌕", "没有找到符合条件的实体",
 				"换个关键词，或查看当前地图的全部实例。"))
 			_rows_box.add_child(Kit.button("清除筛选", func():
 				_filter_text = ""
@@ -662,14 +662,14 @@ func _clear_all_for_empty() -> void:
 	_form_sig = ""
 	_form_block = null
 	_preview.set_hover("")
-	_left_title.text = "地图实例"
+	_left_title.text = "已摆放的实体"
 	_instance_count.text = "0"
 	if _rows_box != null:
 		for c in _rows_box.get_children():
 			_rows_box.remove_child(c)
 			c.queue_free()
 		_rows_box.add_child(Kit.empty_state("▦", "没有正在编辑的地图",
-			"可直接开项目内容库，或先新建地图再编辑实例"))
+			"可以打开项目内容库，也可以先新建或打开一张地图，再编辑地图上的实体。"))
 		_rows_box.add_child(Kit.button("打开项目地图…", func(): app._nav_bars[0].open_map_browser()))
 	_r_name.text = "—"
 	_r_id.text = ""
@@ -919,8 +919,8 @@ func _build_ref_row(fd: Dictionary, props: Dictionary, fdecls: Array = []) -> Co
 		row.tooltip_text = tip
 	var pickable := FieldWidgets.wants_canvas_pick(fd)
 	if pickable and _form.can_pick_on_canvas(expected_map):
-		var pick := Kit.button("画布选…", func(): _pick_prop_ref(fd, apply), "ghost")
-		pick.tooltip_text = "临时切到画布点一个实例；确认才写入，取消不改当前值"
+		var pick := Kit.button("在地图上选…", func(): _pick_prop_ref(fd, apply), "ghost")
+		pick.tooltip_text = "在地图上点击目标实体，再点「确认」。按 Esc 取消。"
 		pick.add_theme_font_size_override("font_size", Th.FS_META)
 		row.add_child(pick)
 	if FieldWidgets.wants_frame_pick(fd) and FieldWidgets.frame_value_available(fd, built):
@@ -947,7 +947,7 @@ func highlight_field(fid: String) -> void:
 	_rebuild_right()
 	_field_focus = ""
 	if fid != "":
-		app._set_status("已定位到实例 %s 的字段 %s（问题抽屉）" % [_selected_ent, fid])
+		app._set_status("已定位到实例 %s 的字段 %s" % [_selected_ent, fid])
 
 ## E1：实例 props 引用字段的画布选点。确认后与手选下拉同一写入口（撤销/配对清空规则一致）。
 ## accept 按字段种类走：entity_ref = 实例；§7.4 edge_ref = 格边（值解码回 {map, cell, edge}）。

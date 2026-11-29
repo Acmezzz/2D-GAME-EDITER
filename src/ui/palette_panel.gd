@@ -38,7 +38,7 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 		app._set_status("先打开或新建一张地图，再选取要摆放的素材。")
 		return
 	var source := reference_name if reference_name != "" else str(app.cur_map_name)
-	var shell: Dictionary = app._popup_body("素材库", "按类别、标签、收藏或地图使用记录查找。当前层：" +
+	var shell: Dictionary = app._popup_body("选择素材", "点一项素材，再点「在当前层使用」。当前层：" +
 		str(app._layer_label(app.canvas.active_layer)) + ("。参照：" + source if reference_name != "" else ""))
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
@@ -211,7 +211,7 @@ func fill_tiles() -> void:
 	var sets: Array = AssetDecl.tile_sets_placed(app.manifest)
 	if sets.is_empty():
 		app._layout_ctrl.set_tile_back("")
-		_show_empty(tl, "清单没有瓦片图集", "在 assets[] 里声明 kind=scene / shape=tile 的资产")
+		_show_empty(tl, "没有可用的瓦片图集", "请让游戏开发者添加瓦片图集，然后重新打开项目。")
 		return
 	if (app.canvas.atlas_imgs as Array).is_empty():
 		app.canvas._build_tileset()   # 多图集 images/texs 就位
@@ -240,7 +240,7 @@ func _fill_single(tl: ItemList, t: Dictionary) -> void:
 	var aid := str(t.get("id", ""))
 	var img := _img_for(aid)
 	if img == null:
-		_show_empty(tl, "图集读取失败", "检查 assets[].atlas 路径")
+		_show_empty(tl, "图集读取失败", "请让游戏开发者检查图集图片的路径。")
 		return
 	var pal: Array = t.get("palette", [])
 	var fb := str(t.get("name", ""))
@@ -418,14 +418,14 @@ func fill_placeables(cat: String) -> void:
 			var ie := el.add_item(nm2 if nm2 != "" else eid, tex)
 			var tip := "%s · %s" % [AssetDecl.category_of_decl(ad), eid]
 			if BuiltinKinds.is_injected(app.manifest, eid):
-				tip += "\n内置种类：画布上按 visual 声明呈现"
+				tip += "\n编辑器自带，可直接放到地图上。"
 			el.set_item_tooltip(ie, tip)
 			el.set_item_metadata(ie, eid)
 			shown += 1
 	if shown == 0:
 		_show_empty(el,
-			"清单没有图片资产" if cat == "images" else "清单没有实体资产",
-			"在 assets[] 里声明 kind=scene / shape=image" if cat == "images" else "在 assets[] 里声明 kind=entity")
+			"没有可摆放的图片" if cat == "images" else "没有可摆放的实体",
+			"请让游戏开发者添加可摆放的图片。" if cat == "images" else "请让游戏开发者添加可摆放的实体。")
 
 ## visual 声明 → 占位图标：有 color 就按 color/alpha 画色块，没有则画中性灰框；
 ## 不区分 type/mode（两者都只影响画布实体呈现，不影响列表图标）。缓存：同一 visual 的图标只画一次。

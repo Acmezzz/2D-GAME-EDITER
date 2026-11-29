@@ -337,7 +337,7 @@ def run(editor, godot, logs):
                 for panel, name in popups.items():
                     paths, _ = call("capture_editor", panel=panel, target="tree")
                     if panel == "flow":
-                        assert any(row["text"] == "地图内容与出口" for row in paths["controls"])
+                        assert any(row["text"] == "地图规则与跳转" for row in paths["controls"])
                     _, media = call("capture_editor", target="popup")
                     png(media[0], f"popup-{name}")
                 overlay = call("manage_draft", action="create", name="手工表单冲突")[0]["id"]

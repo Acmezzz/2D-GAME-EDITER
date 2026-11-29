@@ -21,14 +21,14 @@ static func open(app, view_id := "", jump := {}) -> void:
 	var issues: Array[Dictionary] = []
 	Validation._validate_views(source, issues)
 	if not baseline is Array or not issues.is_empty():
-		app._set_status("参考视图声明有误，请先修正诊断中的问题。")
+		app._set_status("无法读取参考图。请让游戏开发者检查项目配置里的 views。")
 		return
 	baseline = baseline.duplicate(true)
 	var rows: Array = baseline.duplicate(true)
 	var screen := bool(jump.get("layout", false))
-	var shell: Dictionary = app._popup_body("屏幕界面" if screen else "项目参考视图",
-		"选择或新增一个画面，再在画布上拖出元素。选中元素后，在右侧设置样式、行为与画幅。" if screen else
-		"载入参考图片后在画布拖出热点；选择热点可以绑定内容、屏幕或地图。", true)
+	var shell: Dictionary = app._popup_body("编辑游戏界面" if screen else "参考图与热点",
+		"选择或新建一个界面。在画布上按住左键拖出一个区域，再在右侧选择放文字、按钮或其他元素。" if screen else
+		"先加载参考图，再按住左键拖出可点击区域。选中区域后，设置点击时要打开的内容、界面或地图。", true)
 	var pop: PopupPanel = shell.pop
 	var window: WeakRef = weakref(pop)
 	var body: VBoxContainer = shell.body
@@ -100,7 +100,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 	var game_render := Kit.button("游戏渲染预览", Callable(), "ghost")
 	game_render.name = "GameRenderPreview"
 	game_render.disabled = not GamePreview.supports(source, "screenLayout")
-	game_render.tooltip_text = "游戏工程须声明 screenLayout 预览能力。" if game_render.disabled else \
+	game_render.tooltip_text = "游戏还没提供界面画面预览。请让游戏开发者接入后再试。" if game_render.disabled else \
 		"用游戏的渲染器预览当前布局、画幅和语言；不会保存改动。"
 	game_render.hide()
 	var restore_editing := func():
@@ -113,7 +113,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 		game_render.text = "游戏渲染预览"
 	var focus_test := CheckButton.new()
 	focus_test.name = "LayoutFocusPreview"
-	focus_test.text = "试玩焦点（方向键、Tab、确认）"
+	focus_test.text = "测试键盘选择（方向键、Tab、确认）"
 	focus_test.hide()
 	body.add_child(focus_test)
 	adjust.toggled.connect(func(enabled: bool):
@@ -203,7 +203,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 		return not state.draft.is_empty() and state.draft != {"view_id": ""}
 	var duplicate_view := Kit.button("复制视图…", Callable(), "ghost")
 	var delete_view := Kit.button("删除视图…", Callable(), "ghost")
-	var play_view := Kit.button("试玩已保存视图", Callable(), "ghost")
+	var play_view := Kit.button("试玩已保存版本", Callable(), "ghost")
 	play_view.visible = Playtest.allows_view_entry(source)
 	play_view.tooltip_text = "从此屏幕启动独立游戏。只读取已保存版本，当前修改仍留在窗口。"
 	var play_draft := Kit.button("试玩当前草稿", Callable(), "ghost")
@@ -310,7 +310,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 		if state.saving or state.row < 0 or not current.call():
 			return
 		if app._playtest_ctrl.play_view(baseline[state.row].view_id):
-			notice.text = "已启动此视图的已保存版本。当前编辑仍留在此窗口。")
+			notice.text = "正在试玩已保存的版本。此操作不会保存窗口里的改动。")
 	duplicate_view.pressed.connect(func():
 		if state.saving:
 			return
@@ -424,7 +424,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 		game_frame.texture = ImageTexture.create_from_image(result.image)
 		game_frame.show()
 		game_render.text = "返回布局编辑"
-		notice.text = "游戏渲染快照 · %d × %d · %s" % [viewport.x, viewport.y, locale if locale != "" else "原文"])
+		notice.text = "游戏画面 · %d × %d · %s" % [viewport.x, viewport.y, locale if locale != "" else "原文"])
 	var remove_hotspot := Kit.button("删除选中热点", func():
 		if preview.selected >= 0:
 			preview.hotspots.remove_at(preview.selected)
@@ -488,7 +488,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 		var size := Vector2i(preview.viewport_size.round())
 		var snapshot := {"view": view, "viewport": [size.x, size.y], "viewportId": preview.profile, "locale": preview.locale}
 		if app._playtest_ctrl.play_view(view.view_id, snapshot):
-			notice.text = "已启动当前草稿的试玩快照。当前编辑仍留在此窗口。")
+			notice.text = "正在试玩这个窗口中的改动，改动仍未保存。")
 	var save := func():
 		if state.saving:
 			return
@@ -501,11 +501,11 @@ static func open(app, view_id := "", jump := {}) -> void:
 		if not is_instance_valid(pop) or not pop.visible:
 			return
 		if not ok:
-			notice.text = "视图未保存。请检查清单状态后重新打开。"
+			notice.text = "没有保存这个画面。请重新打开此窗口，再试一次。"
 			return
-		app._set_status("已保存参考视图：" + str(prepared.view.view_id))
+		app._set_status("已保存参考图与热点：" + str(prepared.view.view_id))
 		pop.hide()
-	body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存屏幕界面" if screen else "保存参考视图"))
+	body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存游戏界面" if screen else "保存参考图与热点"))
 	var element: String = jump.get("element", "")
 	var selected := preview.elements.find_custom(func(row): return row.id == element)
 	if selected >= 0:

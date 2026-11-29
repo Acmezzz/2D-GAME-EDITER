@@ -14,11 +14,11 @@ static func open(app, fn: String, from: String) -> void:
 		app._set_status("选中的内容不可读。")
 		return
 	var named := str(source.data.get("name", from))
-	var shell: Dictionary = app._popup_body("查看使用处 / 批量改绑", named + " · " + from, true)
+	var shell: Dictionary = app._popup_body("查看使用位置 / 批量替换", named + " · " + from, true)
 	var body: VBoxContainer = shell.body
 	var pop: PopupPanel = shell.pop
 	var usage := Usage.inbound_content(manifest, fn, from)
-	var summary := Kit.hint_label("使用处：%d 张图 · %d 处内容字段 · %d 处屏幕 · %d 项项目/图组规则 · %d 个正式入口 · %d 份作者草稿" % [
+	var summary := Kit.hint_label("使用位置：%d 张地图 · %d 处内容 · %d 处游戏界面 · %d 条规则 · %d 个启动入口 · %d 份草稿" % [
 		usage.edges.instances.size(), usage.edges.contents.size(), usage.edges.views.size(),
 		usage.edges.project_slots.size(), usage.edges.startup.size(), usage.edges.drafts.size()], 600)
 	body.add_child(summary)
@@ -34,13 +34,13 @@ static func open(app, fn: String, from: String) -> void:
 			target.set_item_metadata(target.item_count - 1, id)
 	body.add_child(Kit.field_row("改为", target, 74))
 	var search := LineEdit.new()
-	search.placeholder_text = "按地图或实例码筛选；勾选会跨筛选保留"
+	search.placeholder_text = "搜索地图名称或实例 ID；搜索不会取消已勾选的项"
 	body.add_child(search)
 	var list := Tree.new()
 	list.hide_root = true
 	list.custom_minimum_size = Vector2(590, 270)
 	body.add_child(list)
-	var note := Kit.hint_label("只改勾选的正式实例绑定。其他引用可在流程关系中查看；先生成草稿，再核对和发布。", 600)
+	var note := Kit.hint_label("只替换已保存地图上勾选的实例使用的内容。先生成草稿，核对后再保存到项目。其他使用位置不会改变。", 600)
 	body.add_child(note)
 	var store := Drafts.new(app)
 	var candidates := []
@@ -81,12 +81,12 @@ static func open(app, fn: String, from: String) -> void:
 			chosen[key] = true
 		else:
 			chosen.erase(key)
-		note.text = "已选 %d 条正式绑定；未选中的引用保持原样。" % chosen.size())
+		note.text = "已勾选 %d 处。没有勾选的地方不会改变。" % chosen.size())
 	search.text_changed.connect(func(_value: String): refill.call())
 	refill.call()
 	var accept := func():
 		if target.selected <= 0 or chosen.is_empty():
-			note.text = "请选择替换内容，并至少勾选一条使用处。"
+			note.text = "请先选择要换成哪份内容，并勾选至少一个使用位置。"
 			return
 		var dest: String = target.get_selected_metadata()
 		var dest_data := Store.read_ex(manifest, fn, dest)
@@ -99,7 +99,7 @@ static func open(app, fn: String, from: String) -> void:
 			if not batch.maps.has(hit.map):
 				var map := store.map_of(batch, hit.map)
 				if map.is_empty() or map.baseline != hit.baseline:
-					note.text = "地图已变化，请重开查看使用处：" + hit.map
+					note.text = "地图已更改。请重新打开此窗口再选择：" + hit.map
 					return
 				batch.maps[hit.map] = map
 			var objects: Array = batch.maps[hit.map].data.objects
@@ -108,7 +108,7 @@ static func open(app, fn: String, from: String) -> void:
 					obj.functions[hit.index]["content"] = dest
 					obj.functions[hit.index]["name"] = dest_data.data.get("name", dest)
 					break
-		var created := store.manage({"action": "create", "name": "改绑 %s · %d 条" % [named, chosen.size()]})
+		var created := store.manage({"action": "create", "name": "替换内容：%s · %d 处" % [named, chosen.size()]})
 		if created.has("error"):
 			note.text = created.error
 			return
@@ -118,6 +118,6 @@ static func open(app, fn: String, from: String) -> void:
 			return
 		pop.hide()
 		preload("res://src/ui/mcp_draft_review.gd").open.call_deferred(app, saved.id)
-	body.add_child(Kit.popup_buttons(accept, pop.hide, "生成改绑草稿"))
+	body.add_child(Kit.popup_buttons(accept, pop.hide, "生成替换草稿"))
 	app._open_popup(pop)
 	search.grab_focus()

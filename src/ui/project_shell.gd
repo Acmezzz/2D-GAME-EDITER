@@ -65,11 +65,11 @@ func show_view(view: String, focus := "") -> void:
 		"asset":
 			# 图鉴是唯一页面：焦点定位或落到第一项
 			asset_panel.show_detail(focus)
-			_set_status("改名按 Enter 或离开输入框保存；增减功能挂载时自动保存。")
+			_set_status("改名后按 Enter 或点到别处即可保存；增减自带功能会自动保存。")
 		"content":
 			# focus 语义在此视图 = 实例 id（右栏定位），空则保留上次选中
 			content_editor.refresh_list(focus)
-			_set_status("编辑实例绑定，或打开项目内容库编辑独立内容")
+			_set_status("选中地图上的实体来编辑功能，或在项目内容库创建可共用的内容。")
 
 ## 静默切视图（E1 选点归来）：不重建内容表单/不动焦点——表单值在离开时已保留，
 ## 参考值的提交由宿主自己就地更新。只切可见性与按下态。
@@ -90,10 +90,10 @@ func save_current() -> void:
 	match _view:
 		"content":
 			var res: Dictionary = await app._map_file_ctrl.commit_document("内容页保存")
-			_set_status("地图和暂存内容已保存" if res.status == "ok" else "保存未完成：" + str(res.error))
+			_set_status("地图和内容已保存" if res.status == "ok" else "保存未完成：" + str(res.error))
 		_:
 			var ok: bool = await asset_panel.save_current()
-			_set_status("资产清单已保存" if ok else " 清单保存失败/取消：改动未落盘")
+			_set_status("资产清单已保存" if ok else "资产改动未保存。")
 
 ## E1：离开内容视图时记下定位（实例 + 展开的功能），回来按身份恢复。
 ## 调用点：_set_mode 切走前、选点会话开始时。

@@ -159,10 +159,10 @@ static func open_spawn(app) -> void:
 			return {"text": "出生点须在地图内，且根碰撞层须解锁。"}
 		if canvas.grid.pick_cell(canvas.spawn.position) == cell:
 			return {"text": "出生点已在此格。"}
-		return {"text": "将关卡出生点设在根格 (%d, %d)。" % [cell.x, cell.y],
+		return {"text": "将玩家出生点设在地图网格 (%d, %d)。" % [cell.x, cell.y],
 			"apply": func(): return canvas.set_spawn_cell(cell)}
-	_open(app, "collision", choose, {"title": "实景设置出生点", "confirm_label": "应用出生点",
-		"initial": "渲染后，点击有根空间映射的地点，再确认出生点。"})
+	_open(app, "collision", choose, {"title": "在游戏画面中设置出生点", "confirm_label": "应用出生点",
+		"initial": "生成游戏画面后，点击玩家要出现的地方，再确认。"})
 
 static func open_style(app, layer: String, style: Variant, parent: Window) -> void:
 	_open(app, "", Callable(), {"title": "图层视觉样式预览", "parent": parent,
@@ -229,12 +229,12 @@ static func add_reference_button(app, row: Control, decl: Dictionary, pair: Call
 		if picker != null:
 			scope = [picker.get_selected_metadata(), scope[1]]
 		return scope
-	var button := Kit.button("实景选…", func():
+	var button := Kit.button("在游戏画面中选…", func():
 		var scope: Array = selected_scope.call()
 		var key: String = scope[0]
 		var effective := key if key != "" else context
 		if (project_scope and effective == "") or not reference_available(app, effective):
-			app._set_status("请先选择此记录的配对地图。")
+			app._set_status("请先选择要从哪张地图找目标。")
 			return
 		var scoped := decl.merged({"_mapKey": effective, "_pickLayer": scope[1]}, true)
 		var row_ref: WeakRef = weakref(row)
@@ -308,8 +308,8 @@ static func open_reference(app, decl: Dictionary, resolve: Callable, commit: Cal
 		_open(app, mode, choose, parent, prepare)
 	else:
 		var valid: Callable = app._map_file_ctrl.document_guard(false)
-		var options := {"title": "实景选引用 · " + key, "button": "渲染目标地图",
-			"hint": "使用引用字段指定地图的已保存版本。确认后只写入当前字段。",
+		var options := {"title": "在游戏画面中选择 · " + key, "button": "渲染目标地图",
+			"hint": "画面来自所选地图的已保存版本。点击目标并确认，只会更改当前这一项。",
 			"prefix": "MapGamePreview", "default_label": "当前窗口大小", "pick_mode": mode, "pick": choose, "camera": true}
 		FrameDialog.open(app, CAPABILITY, options.merged(parent),
 			_saved_snapshot.bind(app, app.manifest, key, prepare), valid)
@@ -326,7 +326,7 @@ static func _match_edge(value: Variant, scope: Dictionary) -> Dictionary:
 
 static func _open(app, mode: String, choose: Callable, extra := {}, prepare := Callable()) -> void:
 	if not available(app):
-		app._set_status("打开地图并在游戏清单中声明 mapFrame 预览能力后可用。")
+		app._set_status("先打开地图。若仍不可用，请让游戏开发者接入地图画面预览。")
 		return
 	var canvas: EditorCanvas = app.canvas
 	var same_doc: Callable = app._map_file_ctrl.document_guard(false)
@@ -336,7 +336,7 @@ static func _open(app, mode: String, choose: Callable, extra := {}, prepare := C
 	var capture := func(preset: String, at: String) -> Dictionary:
 		var seconds := at.to_float()
 		if not at.is_valid_float() or not is_finite(seconds) or seconds < 0.0:
-			return {"error": "取样时间须为非负的有限秒数。"}
+			return {"error": "请输入 0 或大于 0 的秒数。"}
 		var subject := map_context(app)
 		if subject.is_empty():
 			return {"error": "地图正在重建，请稍后重试。"}
@@ -351,11 +351,11 @@ static func _open(app, mode: String, choose: Callable, extra := {}, prepare := C
 		return {"subject": subject.merged({"time": clock.sample(seconds)}),
 			"default_size": canvas.get_viewport_rect().size, "current": current,
 			"summary": " · %s 秒" % seconds}
-	FrameDialog.open(app, CAPABILITY, {"title": "关卡游戏画面预览", "button": "渲染关卡",
-		"hint": "用游戏渲染当前关卡和画布取景。未保存的地图与暂存内容会随请求传入。",
+	FrameDialog.open(app, CAPABILITY, {"title": "地图的游戏画面", "button": "生成预览",
+		"hint": "让游戏画出当前地图看到的画面。预览包含地图和内容里未保存的改动。",
 		"prefix": "MapGamePreview", "default_label": "当前画布大小", "pick_mode": mode, "pick": choose,
 		"camera": true, "sample": {"unit": "秒", "value": 0.0},
-		"initial": "中心与缩放留空时使用当前画布相机。修改秒数后可在同一取景中重新渲染。"}.merged(extra), capture, valid)
+		"initial": "中心和缩放留空时，沿用地图画布当前的视角。可改秒数，比较同一位置在不同时刻的效果。"}.merged(extra), capture, valid)
 
 static func map_context(app) -> Dictionary:
 	var canvas: EditorCanvas = app.canvas

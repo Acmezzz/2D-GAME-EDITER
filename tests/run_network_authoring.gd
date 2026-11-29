@@ -101,7 +101,7 @@ func run() -> void:
 		"map duplication remaps each link to the copied depots")
 	app._set_mode("content")
 	press(app, "检查与试玩…")
-	press(visible_popup(), "设置正式入口…")
+	press(visible_popup(), "设置游戏启动入口…")
 	await process_frame
 	var startup := visible_popup()
 	var picker: OptionButton = startup.find_child("StartupTarget", true, false)

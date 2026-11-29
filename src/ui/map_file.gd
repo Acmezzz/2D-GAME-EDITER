@@ -79,7 +79,7 @@ func choose_event_preview_base() -> void:
 	var code: String = app.canvas.cur_map_code()
 	var rows := ReferenceIndex.map_target_options(app.manifest).filter(func(map):
 		return EventLayers.drawings_for_map(app.manifest, map.code).any(func(group): return group.map == code))
-	var shell: Dictionary = app._popup_body("图组叠加参照", "在当前图组上预览一张适用地图及其他覆盖图组，编辑目标仍是当前图组。")
+	var shell: Dictionary = app._popup_body("预览图组叠加效果", "选择一张适用地图，看叠加后的效果。画布上仍然只能编辑当前图组。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var filter := LineEdit.new()
@@ -94,7 +94,7 @@ func choose_event_preview_base() -> void:
 		_event_preview_base = list.get_item_metadata(list.get_selected_items()[0])
 		app.canvas.show_event_context = true
 		refresh_event_drawings()
-		app._set_status("图组叠加参照：" + list.get_item_text(list.get_selected_items()[0]))
+		app._set_status("正在对照地图：" + list.get_item_text(list.get_selected_items()[0]))
 		pop.hide()
 	var fill := func():
 		list.clear()
@@ -178,7 +178,7 @@ func on_duplicate() -> void:
 		app._set_status("当前地图没有名字，无法复制")
 		return
 	var shell: Dictionary = app._popup_body("复制整张地图",
-		"副本的实例与附属内容全部独立（新实例码、新内容 ID），组内引用自动重映射；目标图重发地图码。")
+		"副本中的实例和附属内容可单独编辑，不影响原地图。原图内指向彼此的引用，会改为指向副本里的对应项。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var name_edit := LineEdit.new()
@@ -284,8 +284,8 @@ func on_convert_projection() -> void:
 		return
 	var cur_proj := MapConvert.current_projection(data, app.manifest)
 	var guard := document_guard()
-	var shell: Dictionary = app._popup_body("另存并转换格空间",
-		"另存为副本并换算实例与出生点：原图不动。瓦片与碰撞没有唯一对应，保留原格号，转换后需在副本里核对。")
+	var shell: Dictionary = app._popup_body("复制地图并更换网格",
+		"根据新网格换算实例和出生点的位置，另存为一张新地图。瓦片和碰撞仍使用原来的格子编号，请在新地图里检查它们的位置。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var name_edit := LineEdit.new()
@@ -315,7 +315,7 @@ func on_convert_projection() -> void:
 		holder.copy = {}
 		publish.text = "预览转换"
 		err_label.text = ""
-		note.text = "当前格空间：%s" % _grid_description(cur_proj,
+		note.text = "当前网格：%s" % _grid_description(cur_proj,
 			data.meta.get("gridBasis", []) if existing_basis.ok else [])
 	var build_preview := func():
 		var nn: String = name_edit.text.strip_edges()
@@ -337,7 +337,7 @@ func on_convert_projection() -> void:
 		err_label.text = str(p.get("error", ""))
 		if not bool(p.get("ok", false)):
 			return
-		var lines: Array[String] = ["格空间：%s → %s（另存为新图）" % [
+		var lines: Array[String] = ["网格：%s → %s（另存为新图）" % [
 			_grid_description(cur_proj, p.source_grid.get("gridBasis", [])),
 			_grid_description(p.projection, basis.value)]]
 		var doc: Dictionary = p.get("document", {})
@@ -394,7 +394,7 @@ func convert_current_to_dialog(old_name: String, name_edit: LineEdit, err_label:
 		return
 	if is_instance_valid(pop):
 		pop.hide()
-	app._set_status("已另存并转换格空间：%s → %s" % [old_name, nn])
+	app._set_status("已另存并转换网格：%s → %s" % [old_name, nn])
 
 func duplicate_current_from_dialog(old_name: String, name_edit: LineEdit, err_label: Label, pop: PopupPanel) -> void:
 	if old_name != app.cur_map_name:
@@ -483,18 +483,18 @@ func _ask_discard(action: String) -> bool:
 	var extra: Array = []
 	for p in _pending_targets():
 		if p == "content":
-			extra.append("内容页暂存的新内容/新绑定")
+			extra.append("在内容页新建的内容和功能")
 		elif p == "manifest":
-			extra.append("清单里新补发的身份码")
+			extra.append("编辑器为项目分配的新 ID")
 	if not extra.is_empty():
-		message += "\n\n此外还有未落盘：%s。" % "、".join(PackedStringArray(extra))
+		message += "\n\n以下改动也还没有保存：%s。" % "、".join(PackedStringArray(extra))
 	# 自动保存草稿存得进、捞不出——放弃修改时至少把草稿路径说出来，
-	# 否则用户以为这份保险不存在。草稿从「地图 ▾ → 恢复草稿…」也能载入（见 top_bar_nav）。
+	# 否则用户以为这份保险不存在。草稿从地图下拉菜单中的「恢复草稿…」也能载入（见 top_bar_nav）。
 	var code := str((app.canvas.map_data.get("meta", {}) as Dictionary).get("code", "")) \
 		if app.canvas != null and app.canvas.map_data.get("meta", null) is Dictionary else ""
 	var draft_path := Recovery.draft_path(app.manifest, code, app.cur_map_name)
 	if draft_path != "" and FileAccess.file_exists(draft_path):
-		message += "\n\n最近一次自动保存的草稿在：\n%s\n放弃后仍可从「地图 ▾ → 恢复草稿…」载入它找回内容。" % draft_path
+		message += "\n\n最近一次自动保存的草稿在：\n%s\n放弃后仍可从地图下拉菜单中的「恢复草稿…」载入它找回内容。" % draft_path
 	return await confirm_action("未保存的修改", message, "放弃修改并继续")
 
 ## 通用确认框：删除/不可撤销动作统一走这里（文本与确定钮文案可定制）
@@ -518,7 +518,7 @@ func confirm_action(title: String, text: String, ok_text := "确定") -> bool:
 
 ## 新建地图时确定投影、拓扑和可选的像素基向量。
 func on_new() -> void:
-	var shell: Dictionary = app._popup_body("新建地图", "名字同时作文件名与显示名。格空间设置随地图保存。", true)
+	var shell: Dictionary = app._popup_body("新建地图", "输入名称和大小后点「创建地图」。地图的画法（网格）可沿用项目设置。", true)
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var name_edit := LineEdit.new()
@@ -538,15 +538,15 @@ func on_new() -> void:
 		proj_sel.add_item(str(proj_labels[i]))
 		proj_sel.set_item_metadata(i, str(proj_keys[i]))
 	proj_sel.select(0)
-	body.add_child(UiKitScript.field_row("格投影", proj_sel, UiKitScript.LABEL_W_LONG))
+	body.add_child(UiKitScript.field_row("网格投影", proj_sel, UiKitScript.LABEL_W_LONG))
 	var err_label := UiKitScript.text_label("", UiThemeScript.WARN, UiThemeScript.FS_SMALL)
 	err_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	err_label.custom_minimum_size = Vector2(app.POPUP_BODY_W, 0)
 	var topo_sel := OptionButton.new()
 	topo_sel.name = "NewMapTopology"
-	topo_sel.add_item("平行四边形（缺省）")
+	topo_sel.add_item("四边形（默认）")
 	topo_sel.set_item_metadata(0, "")
-	topo_sel.add_item("三角形（每列两半格）")
+	topo_sel.add_item("三角形（每个四边形分为两格）")
 	topo_sel.set_item_metadata(1, "triangles")
 	var width := SpinBox.new()
 	var height := SpinBox.new()
@@ -561,10 +561,10 @@ func on_new() -> void:
 	height.value = K.DEFAULT_MAP_H
 	body.add_child(UiKitScript.field_row("宽 × 高（格）", dimensions, UiKitScript.LABEL_W_LONG))
 	var advanced := UiKitScript.vbox(6)
-	body.add_child(UiKitScript.button("高级格空间设置…", func(): advanced.visible = not advanced.visible, "ghost"))
+	body.add_child(UiKitScript.button("高级网格设置…", func(): advanced.visible = not advanced.visible, "ghost"))
 	body.add_child(advanced)
 	advanced.hide()
-	advanced.add_child(UiKitScript.field_row("格拓扑", topo_sel, UiKitScript.LABEL_W_LONG))
+	advanced.add_child(UiKitScript.field_row("格子形状", topo_sel, UiKitScript.LABEL_W_LONG))
 	var basis_editor := BasisFields.add_to(advanced, "NewMap", GridSpaceScript.tile_size_of(app.manifest))
 	var refresh_topology := func():
 		var pj := str(proj_sel.get_item_metadata(proj_sel.selected))
@@ -573,7 +573,7 @@ func on_new() -> void:
 		topo_sel.disabled = pj == "hexagonal"
 		if topo_sel.disabled:
 			topo_sel.select(0)
-		topo_sel.tooltip_text = "六边形投影不能搭配三角拓扑" if topo_sel.disabled else ""
+		topo_sel.tooltip_text = "六边形网格不能再分成三角格。" if topo_sel.disabled else ""
 		err_label.text = ""
 	proj_sel.item_selected.connect(func(_i: int): refresh_topology.call())
 	refresh_topology.call()
@@ -681,7 +681,7 @@ func on_rename() -> void:
 	if old_name == "":
 		app._set_status("当前地图没有名字，无法重命名")
 		return
-	var shell: Dictionary = app._popup_body("重命名地图", "只改文件名与显示名，跨图引用不迁移；还没存过盘的新图会按新名直接保存。")
+	var shell: Dictionary = app._popup_body("重命名地图", "只更改地图名称。地图 ID 不变，已有引用仍能使用。还没有保存过的地图会以新名称保存。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var name_edit := LineEdit.new()
@@ -717,9 +717,9 @@ func rename_current_from_dialog(old_name: String, name_edit: LineEdit, err_label
 		return
 	pop.hide()
 	if was_on_disk:
-		app._set_status("已改名：%s → %s（引用未迁移）" % [old_name, nn])
+		app._set_status("已改名：%s → %s（已有引用不受影响）" % [old_name, nn])
 	else:
-		app._set_status("已改名并保存：%s → %s（原图未落盘，已按新名写入磁盘）" % [old_name, nn])
+		app._set_status("已改名并保存：%s → %s" % [old_name, nn])
 
 ## 真正的地图重命名：改文件（或按新名落盘）+ 同步当前编辑身份。
 ## 返回错误信息，"" = 成功。allow_write_unsaved 允许「原图还没落盘」时把画布内容按新名写盘
@@ -741,7 +741,7 @@ func rename_map_now(old_name: String, new_name: String, allow_write_unsaved := f
 	var data_for_first_save := {}
 	if on_disk:
 		if is_current and _opened_digest == "":
-			return "原图缺少保存基线，请重新打开后再改名"
+			return "无法确认已保存的地图版本。请重新打开地图，再改名。"
 		var err: String = MapStore.rename_map(app.manifest, old_name, nn, _opened_digest if is_current else "")
 		if err != "":
 			return err
@@ -765,7 +765,7 @@ func rename_map_now(old_name: String, new_name: String, allow_write_unsaved := f
 		var link_problem := SpatialCheck.staged_problem(app.manifest, data, rows)
 		if link_problem != "":
 			write_draft_now()
-			return "先重接或断开引用：" + link_problem
+			return "请先更换或清除无法使用的目标：" + link_problem
 		var prep := DocumentCommit.prepare(app.manifest, nn, data, rows)
 		if prep.has("error"):
 			return prep.error
@@ -972,7 +972,7 @@ func commit_document(reason := "") -> Dictionary:
 func _save_document() -> String:
 	var ce = app.project_shell.content_editor if app.project_shell != null else null
 	if ce != null and not ce.commit_fields():
-		app._set_status(" 保存中止：表单字段写入失败")
+		app._set_status(" 无法保存：有一项表单内容写入失败，请回到正在编辑的表单检查。")
 		return "表单字段写入失败"
 
 	var name: String = app.cur_map_name if app.map_loaded else ""
@@ -996,13 +996,13 @@ func _save_document() -> String:
 		var problem := SpatialCheck.blocked_removals(app.manifest, saved_map, data, rows)
 		if problem != "":
 			write_draft_now()
-			app._set_status(" 先重接或断开引用：" + problem)
+			app._set_status(" 请先更换或清除无法使用的目标：" + problem)
 			return problem
 	if not rows.is_empty():
 		var problem := SpatialCheck.staged_problem(app.manifest, data if write_map else saved_map, rows)
 		if problem != "":
 			write_draft_now()
-			app._set_status("先重接或断开引用：" + problem)
+			app._set_status("请先更换或清除无法使用的目标：" + problem)
 			return problem
 
 	var guard := document_guard()
@@ -1107,7 +1107,7 @@ func _confirm_map_write(path: String, guard: Callable) -> Dictionary:
 			app._set_status(" 保存中止：确认期间文件又被外部改写")
 			return {}
 	if not guard.call():
-		app._set_status(" 保存中止：工作副本已变化，请重新提交")
+		app._set_status(" 确认期间地图又有改动。请重新点击「保存」。")
 		return {}
 	return observed
 
@@ -1171,7 +1171,7 @@ func _resolve_draft_target(draft: Dictionary, draft_key: String) -> Dictionary:
 	MapStore.invalidate_code_map()
 	var resolved := ReferenceIndex.resolve_map(app.manifest, code)
 	if resolved.status == "ambiguous":
-		return {"error": "草稿地图码重复，无法确定正式图"}
+		return {"error": "有多张地图使用了相同的 ID，无法确定草稿属于哪一张。"}
 	if resolved.status == "ok":
 		name_ = resolved.key
 	var path := EditorManifest.map_path(app.manifest, name_)
@@ -1179,14 +1179,14 @@ func _resolve_draft_target(draft: Dictionary, draft_key: String) -> Dictionary:
 		return {"error": "草稿地图名无效"}
 	var seen := Recovery.observe(path)
 	if seen.state == "unreadable":
-		return {"error": "正式图无法读取"}
+		return {"error": "无法读取已保存的地图"}
 	if seen.state == "present" and resolved.status != "ok":
 		# A draft from before code issuance can only reopen the exact file it was based on.
 		if seen.digest != draft.get("baseline", ""):
-			return {"error": "无法确认同名正式图属于这份草稿"}
+			return {"error": "找到同名地图，但无法确认它与这份草稿是同一张。"}
 		var existing := MapStore.read(app.manifest, name_)
 		if existing.is_empty() or existing.get("meta", {}).get("code", "") != "":
-			return {"error": "无法确认同名正式图属于这份草稿"}
+			return {"error": "找到同名地图，但无法确认它与这份草稿是同一张。"}
 	return {"name": name_, "path": path, "observed": seen}
 
 func restore_draft_key(draft_key: String) -> bool:
@@ -1212,15 +1212,15 @@ func restore_draft_key(draft_key: String) -> bool:
 	var base := str(draft.get("baseline", ""))
 	var accepted := str(seen.get("digest", ""))
 	if accepted != base:
-		if not await app._confirm_action("草稿与正式图冲突",
-			"正式图在草稿保存后被改动过。\n恢复会把草稿载入画布（磁盘文件不动），Ctrl+S 将覆盖正式图。\n草稿已另存副本保留。",
+		if not await app._confirm_action("草稿与已保存的地图不同",
+			"生成草稿后，原地图又被修改过。\n恢复只会打开草稿；按 Ctrl+S 才会覆盖已保存的地图。\n编辑器已保留一份草稿副本。",
 			"仍然恢复"):
 			return false
 		_keep_conflict_copy(draft_key)
 	var current := _resolve_draft_target(draft, draft_key)
 	if not guard.call() or current.get("path", "") != target \
 			or current.get("observed", {}).get("digest", "") != accepted:
-		app._set_status(" 草稿恢复中止：确认期间文档或正式图已变化")
+		app._set_status(" 草稿恢复中止：确认期间，草稿或已保存地图已更改。请重新选择草稿。")
 		return false
 	var previous_doc := document_key()
 	# 载图前恢复预留码，使挂载与引用拿到和草稿一致的身份。
@@ -1249,7 +1249,7 @@ func restore_draft_key(draft_key: String) -> bool:
 	if not pend.is_empty() and app.project_shell != null and app.project_shell.content_editor != null:
 		got = app.project_shell.content_editor.restage_rows(pend)
 	var detail := "" if pend.is_empty() else "；暂存内容恢复 %d/%d 条" % [got, pend.size()]
-	app._set_status(" 已恢复草稿 %s（Ctrl+S 写回正式图）%s" % [map_name, detail])
+	app._set_status(" 已恢复草稿 %s（按 Ctrl+S 保存到原地图）%s" % [map_name, detail])
 	return true
 
 ## 冲突时保留草稿副本（原草稿保留，另存一份带时间戳的）
@@ -1275,9 +1275,9 @@ func open_draft_target(draft_key: String) -> void:
 		return
 	var resolved := _resolve_draft_target(draft, draft_key)
 	if resolved.has("error") or resolved.get("observed", {}).get("state") != "present":
-		app._set_status(" 无法打开正式图：" + str(resolved.get("error", "文件不存在")))
+		app._set_status(" 无法打开已保存的地图：" + str(resolved.get("error", "文件不存在")))
 		return
-	if not await confirm_discard("打开正式图"):
+	if not await confirm_discard("打开已保存的地图"):
 		return
 	await load_map_file(str(resolved.path), str(resolved.observed.digest))
 
@@ -1292,7 +1292,7 @@ func prepare_playtest_document(project_entry: bool) -> Dictionary:
 		return {"error": " 试玩前先「新建地图」并填名字"}
 	# 只把成功提交后的地图交给游戏。
 	var gen := _generation
-	var res: Dictionary = await commit_document("试玩前提交")
+	var res: Dictionary = await commit_document("试玩前保存")
 	if str(res.get("status", "")) != "ok":
 		return {"error": " 试玩中止：" + str(res.get("error", "提交未完成"))}
 	if _doc_stale(gen) or (app.map_loaded and app.canvas.modified_flag):
@@ -1301,7 +1301,7 @@ func prepare_playtest_document(project_entry: bool) -> Dictionary:
 	var play_path := "" if project_entry else str(app.cur_map_path).simplify_path()
 	var digest := "" if project_entry else _opened_digest
 	if not project_entry and (digest == "" or Recovery.digest(play_path) != digest):
-		return {"error": " 试玩中止：磁盘地图与已提交版本不一致"}
+		return {"error": " 无法试玩：地图文件在保存后又被改动。请重新打开地图再试。"}
 	if not project_entry and (maps_root == "" or play_path.get_base_dir() != maps_root):
 		return {"error": " 试玩中止：地图不在当前项目 maps 目录内，拒绝启动"}
 	return {"path": play_path, "digest": digest}

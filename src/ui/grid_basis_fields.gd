@@ -6,7 +6,7 @@ const Kit := preload("res://src/ui/ui_kit.gd")
 static func add_to(body: VBoxContainer, prefix: String, tile: Vector2i, initial: Array = []) -> Dictionary:
 	var enabled := CheckBox.new()
 	enabled.name = prefix + "CustomBasis"
-	enabled.text = "使用自定义基向量（像素）"
+	enabled.text = "自定义网格方向与间距（像素）"
 	enabled.button_pressed = not initial.is_empty()
 	body.add_child(enabled)
 	var fields := VBoxContainer.new()
@@ -33,6 +33,6 @@ static func read(editor: Dictionary) -> Dictionary:
 	for field: LineEdit in editor.axes:
 		var raw := field.text.strip_edges()
 		if not raw.is_valid_float():
-			return {"ok": false, "error": "基向量的四个分量都必须是数值", "field": field}
+			return {"ok": false, "error": "请填写两个方向的 X 和 Y 位移（像素）。", "field": field}
 		parts.append(raw.to_float())
 	return {"ok": true, "value": [[parts[0], parts[1]], [parts[2], parts[3]]]}

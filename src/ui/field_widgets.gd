@@ -206,7 +206,7 @@ static func build(decl: Dictionary, value, on_set: Callable,
 		return _build_record(decl, value, on_set, option_resolver, key_mode, frame_pick)
 	var why := "声明缺 kind（应写 \"input\" 或 \"choice\"）" if kind == "" \
 		else "未声明的字段种类「%s」" % kind
-	return _readonly(value, why, "补全声明后重新加载清单即可恢复编辑")
+	return _readonly(value, why, "请让游戏开发者修正此字段的配置，然后重新打开项目。")
 
 ## input：string（可 multiline）/ int / float / bool / color / vector2 / range / asset_ref。
 ## 连续控件（SpinBox、HScale、多行 TextEdit）拖动/输入期间只记内存，失焦或 commit() 才写盘。
@@ -219,7 +219,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			# 旧值非法时只读展示，用户显式修正（勾选控件以外的路径都不可写）
 			if not _is_unset(value) and not (value is bool):
 				return _readonly(value, "值类型不符：声明 bool，实际是 %s" % type_name(value),
-					"编辑器不会改写它，请游戏侧或手工修正")
+					"原值已保留。请让游戏开发者更正保存的数据。")
 			var cb := CheckBox.new()
 			cb.button_pressed = bool(value)
 			var push := _value_commit(func(): return cb.button_pressed, cb.button_pressed, on_set)
@@ -228,7 +228,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 		"int", "float":
 			if not (value is int or value is float) and str(value) != "":
 				return _readonly(value, "值类型不符：声明 %s，实际是 %s" % [typ, type_name(value)],
-					"编辑器不会改写它，请游戏侧或手工修正")
+					"原值已保留。请让游戏开发者更正保存的数据。")
 			var sp := SpinBox.new()
 			var increment = decl.get("step", 0.1)
 			sp.step = 1.0 if typ == "int" else (
@@ -253,7 +253,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 		"string":
 			if not (value is String) and value != null:
 				return _readonly(value, "值类型不符：声明 string，实际是 %s" % type_name(value),
-					"编辑器不会改写它，请游戏侧或手工修正")
+					"原值已保留。请让游戏开发者更正保存的数据。")
 			if bool(decl.get("multiline", false)):
 				var te := TextEdit.new()
 				te.text = str(value)
@@ -284,7 +284,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			var dims := RefFields.vector_dims(decl)
 			if not _is_unset(value) and (not (value is Array) or (value as Array).size() != dims):
 				return _readonly(value, "值类型不符：声明 vector2/%d 维，实际是 %s" % [dims, type_name(value)],
-					"编辑器不会改写它，请游戏侧或手工修正")
+					"原值已保留。请让游戏开发者更正保存的数据。")
 			if not (value is Array):
 				value = default_for(decl)   # 未填：按声明 default（[min, min]）起步，与 int/float 的空串口径一致
 			var vv: Array = value
@@ -319,7 +319,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			if not (value is int or value is float):
 				if not _is_unset(value):
 					return _readonly(value, "值类型不符：声明 range，实际是 %s" % type_name(value),
-						"编辑器不会改写它，请游戏侧或手工修正")
+						"原值已保留。请让游戏开发者更正保存的数据。")
 				value = float(decl.get("min", 0.0))   # 未填：从 min 起步，落盘走声明 default 同一形态
 			var lo := float(decl.get("min", 0.0))
 			var hi := float(decl.get("max", 1.0))
@@ -357,10 +357,10 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 			var ok_of: Array = ["string", "int", "float", "bool", "color", "vector2", "range", "asset_ref", "choice", "record", "condition", "port_ref", "edge_ref", "flow_target"]
 			if not ok_of.has(of):
 				return _readonly(value, "array.of 未声明（应写基础类型或 choice）",
-					"补全声明后重新加载清单即可恢复编辑")
+					"请让游戏开发者修正此字段的配置，然后重新打开项目。")
 			if not _is_unset(value) and not (value is Array):
 				return _readonly(value, "值类型不符：声明 array，实际是 %s" % type_name(value),
-					"编辑器不会改写它，请游戏侧或手工修正")
+					"原值已保留。请让游戏开发者更正保存的数据。")
 			var items: Array = value if value is Array else []
 			return _build_array(decl, items, on_set, option_resolver, key_mode, frame_pick)
 		"curve":
@@ -396,7 +396,7 @@ static func _build_input(decl: Dictionary, value, on_set: Callable,
 		_:
 			var why := "声明缺 type（应写 string / int / float / bool / color / vector2 / range / asset_ref / array）" if typ == "" \
 				else "未声明的输入类型「%s」" % typ
-			return _readonly(value, why, "补全声明后重新加载清单即可恢复编辑")
+			return _readonly(value, why, "请让游戏开发者修正此字段的配置，然后重新打开项目。")
 
 static func _build_object_reference(decl: Dictionary, value: Variant, source: String,
 		on_set: Callable, resolve: Callable) -> Dictionary:
@@ -474,7 +474,7 @@ static func _add_edge_coordinates(box: VBoxContainer, decl: Dictionary, value: D
 	var entry := LineEdit.new()
 	entry.name = "EdgeCoordinates"
 	entry.placeholder_text = "x1,y1|x2,y2"
-	entry.tooltip_text = "输入共边的两个根格坐标，顺序不限。"
+	entry.tooltip_text = "输入相邻两个格子的地图坐标，顺序不限。"
 	entry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	entry.text = str(value.get("edge", ""))
 	var note := Label.new()
@@ -632,7 +632,7 @@ static func _row_dup(rows: Array, box: Control, r: Dictionary, done: Callable) -
 static func _build_condition_row(decl: Dictionary, value: Variant, on_set: Callable,
 		resolve: Callable, frame_pick := Callable()) -> Dictionary:
 	if not value is Dictionary:
-		return _readonly(value, "条件行不是对象", "保留原值；可删除该行后重新添加")
+		return _readonly(value, "无法读取此条件", "已保留原数据。可以删除这个条件后重新添加。")
 	var box := Kit.vbox(4)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var picker := OptionButton.new()
@@ -673,10 +673,10 @@ static func _build_condition_row(decl: Dictionary, value: Variant, on_set: Calla
 			return
 		var values = state.row.get("fields", {})
 		if not values is Dictionary:
-			params.add_child(Kit.hint_label("条件参数不是对象，原值已保留；请删除此行后重建。", 300))
+			params.add_child(Kit.hint_label("无法读取这个条件的参数，原值已保留。可以删除这个条件后重新添加。", 300))
 			return
 		var negate := CheckBox.new()
-		negate.text = "取反"
+		negate.text = "条件不成立时才通过"
 		negate.button_pressed = bool(state.row.get("negate", false))
 		negate.toggled.connect(func(on: bool):
 			if on:
@@ -720,7 +720,7 @@ static func _build_record(decl: Dictionary, value, on_set: Callable,
 		option_resolver: Callable, key_mode := "id", frame_pick := Callable()) -> Dictionary:
 	if not (value is Dictionary):
 		return _readonly(value, "记录值不是字典（实际 %s）" % type_name(value),
-			"已有值原样保留，不提供可写控件")
+			"原值已保留，暂不能在这里编辑。")
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", Th.box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.16), Th.R_INNER, 6, 4))
 	var box := Kit.vbox(4)

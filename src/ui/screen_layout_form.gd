@@ -41,17 +41,17 @@ static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> 
 		state.has_layout = true
 		state.layout["viewport"] = design.get_item_metadata(i)
 		refresh.call())
-	form.add_child(Kit.field_row("设计画幅", design, 70))
-	var compare := _viewport_option(sizes, preview.profile, "基础布局（设计画幅）")
+	form.add_child(Kit.field_row("基础布局尺寸", design, 70))
+	var compare := _viewport_option(sizes, preview.profile, "使用基础布局")
 	compare.name = "LayoutPreviewViewport"
 	compare.item_selected.connect(func(i: int):
 		state.preview_size = compare.get_item_metadata(i)
 		refresh.call())
-	form.add_child(Kit.field_row("布局画幅", compare, 70))
+	form.add_child(Kit.field_row("正在编辑的尺寸", compare, 70))
 	if preview.profile != "":
-		form.add_child(Kit.hint_label("锚点、偏移和显隐只覆盖此画幅；父级、模块属性、文案和连线共用。", 260))
+		form.add_child(Kit.hint_label("位置、边距和是否显示只对这个尺寸生效。层级、文字、功能和跳转目标由所有尺寸共用。", 260))
 	_add_locale_picker(form, state, refresh)
-	var focus_start := _focus_options(preview.elements, str(state.layout.get("focusStart", "")), "首个可聚焦元素")
+	var focus_start := _focus_options(preview.elements, str(state.layout.get("focusStart", "")), "第一个可选中的元素")
 	focus_start.name = "LayoutFocusStart"
 	focus_start.item_selected.connect(func(i: int):
 		var id: String = focus_start.get_item_metadata(i)
@@ -59,9 +59,9 @@ static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> 
 			state.layout.erase("focusStart")
 		else:
 			state.layout["focusStart"] = id)
-	form.add_child(Kit.field_row("初始焦点", focus_start, 70))
+	form.add_child(Kit.field_row("打开时选中", focus_start, 70))
 	if preview.elements.is_empty():
-		form.add_child(Kit.hint_label("关闭「调整元素」，在画幅上拖动可添加布局元素。", 256))
+		form.add_child(Kit.hint_label("关闭「调整元素」后，在空白画布上按住左键拖动，添加第一个元素。", 256))
 		return
 	var list := OptionButton.new()
 	list.name = "LayoutElementList"
@@ -179,7 +179,7 @@ static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> 
 		var parent: String = parent_picker.get_item_metadata(i)
 		Layout.reparent(preview.elements, [item], parent, fallback, sizes)
 		refresh.call())
-	form.add_child(Kit.field_row("布局父级", parent_picker, 70))
+	form.add_child(Kit.field_row("跟随哪个元素", parent_picker, 70))
 	var shown := CheckBox.new()
 	shown.name = "LayoutElementVisible"
 	shown.button_pressed = not Layout.geometry_value(item, profile, "hidden", false)
@@ -189,7 +189,7 @@ static func render(form: VBoxContainer, preview: Preview, state: Dictionary) -> 
 	form.add_child(Kit.field_row("显示元素", shown, 70))
 	var reset: Button
 	if profile != "":
-		reset = Kit.button("恢复此画幅的继承", func():
+		reset = Kit.button("此尺寸恢复为基础布局", func():
 			Layout.clear_variant(item, profile)
 			refresh.call(), "ghost")
 		reset.disabled = not item.get("variants", {}).has(profile)
@@ -453,7 +453,7 @@ static func _add_locale_picker(form: VBoxContainer, state: Dictionary, refresh: 
 static func _add_focus_fields(form: VBoxContainer, preview: Preview, state: Dictionary,
 		item: Dictionary, refresh: Callable) -> void:
 	var button := CheckBox.new()
-	button.text = "可用键盘或手柄聚焦"
+	button.text = "可用键盘或手柄选中"
 	button.name = "LayoutElementFocusable"
 	button.button_pressed = Layout.focusable(item)
 	button.toggled.connect(func(enabled: bool):

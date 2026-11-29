@@ -570,7 +570,7 @@ func run() -> void:
 	check(ScreenReferences.view_reference_issues(broken, ["welcome"]).any(func(issue): return issue.path.ends_with(".outputs.accepted")),
 		"diagnostics identify the particular missing destination")
 	press(app, "检查与试玩…")
-	press(popup(), "设置正式入口…")
+	press(popup(), "设置游戏启动入口…")
 	var target := app.find_child("StartupTarget", true, false) as OptionButton
 	var deadline := Time.get_ticks_msec() + 3000
 	while not is_instance_valid(target) and Time.get_ticks_msec() < deadline:
@@ -672,7 +672,7 @@ func run() -> void:
 		await create_timer(0.05).timeout
 	var arrival := {"map": copy_code, "inst": new_host_code, "port": "door"}
 	press(app, "检查与试玩…")
-	press(popup(), "设置正式入口…")
+	press(popup(), "设置游戏启动入口…")
 	await process_frame
 	startup = popup()
 	choose(startup.find_child("StartupTarget", true, false), arrival)
@@ -766,7 +766,7 @@ func verify_screen_save_scope(project: String) -> void:
 	list.select(other)
 	list.item_selected.emit(other)
 	var baseline: Dictionary = Manifest.load_from(project)
-	press(pop, "保存参考视图")
+	press(pop, "保存参考图与热点")
 	if not check(pop.visible and list.selected == first and Manifest.load_from(project).views == baseline.views,
 			"saving from another screen rejects and locates the broken edited view"):
 		return
@@ -783,7 +783,7 @@ func verify_screen_save_scope(project: String) -> void:
 	input.grab_focus()
 	input.text = "25"
 	input.text_changed.emit(input.text)
-	press(pop, "保存参考视图")
+	press(pop, "保存参考图与热点")
 	var views: Array = Manifest.load_from(project).views
 	check(views.any(func(row): return row.view_id == "extra-screen"),
 		"saving from an existing view also publishes the pending new screen")
@@ -814,11 +814,11 @@ func has_options(values: Dictionary, volume: int, captions: bool) -> bool:
 func author_scoped_drawing(canvas: EditorCanvas, excluded: String, included: String,
 		asset: String, target: Dictionary) -> Dictionary:
 	app.project_shell.content_editor._library.open()
-	press(popup(), "图组事件…")
+	press(popup(), "图组…")
 	await process_frame
 	var pop := popup()
 	var list := pop.find_child("DrawingOrder", true, false) as ItemList
-	press(pop, "新建层")
+	press(pop, "新建图组")
 	var layer_id: String = list.get_item_metadata(list.get_selected_items()[0])
 	collect(pop, "LineEdit")[0].text = "Course overlay"
 	for box in collect(pop, "CheckBox"):
@@ -829,7 +829,7 @@ func author_scoped_drawing(canvas: EditorCanvas, excluded: String, included: Str
 	var selectors := collect(pop, "OptionButton")
 	choose(selectors.back(), JSON.stringify(target))
 	for i in 4:
-		press(pop, "新建层")
+		press(pop, "新建图组")
 		collect(pop, "LineEdit")[0].text = "Order group %d" % i
 	var expected_order: Array = range(list.item_count).map(func(i: int): return list.get_item_metadata(i))
 	# Move the second group above the first, the fourth below the map, and the actual drawing behind both.
@@ -853,7 +853,7 @@ func author_scoped_drawing(canvas: EditorCanvas, excluded: String, included: Str
 	check(range(list.item_count).map(func(i: int): return list.get_item_metadata(i)) == expected_order,
 		"the author can reorder five groups and put two behind the base map")
 	var previous_path: String = app.cur_map_path
-	press(pop, "保存并编辑绘制层")
+	press(pop, "保存并打开图组画布")
 	for i in 30:
 		await process_frame
 		if app.cur_map_path != previous_path:
@@ -1028,7 +1028,7 @@ func add_screen(id: String, label: String, module: Dictionary, target: Dictionar
 		check(coordinates.text == "2,2|3,2", "coordinate entry accepts and orders an empty-map edge")
 	var control: OptionButton = pop.find_child("LayoutElementTarget" if module.is_empty() else "LayoutOutput_accepted", true, false)
 	choose(control, target)
-	press(pop, "保存参考视图")
+	press(pop, "保存参考图与热点")
 	check(not pop.visible, "publish screen " + id)
 	await process_frame
 

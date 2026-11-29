@@ -106,7 +106,7 @@ func _build_editor_ui() -> void:
 	var map_count: int = app.MapStore.list_maps(app.manifest).size()
 	var empty: Control = app.UiKitScript.empty_state("", "%d 张项目地图" % map_count if map_count > 0 else "开始制作",
 		"打开已有地图继续制作，或新建一张地图。" if map_count > 0 else
-		"从一张地图开始：画场景、摆实体，再给实体添加功能。")
+		"先新建一张地图。选瓦片画场景，选实体摆放角色或物件，再给它们添加功能。")
 	empty.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	empty_actions.add_child(empty)
 	var start: HBoxContainer = app.UiKitScript.hbox(8)
@@ -125,14 +125,14 @@ func _build_editor_ui() -> void:
 		"primary" if map_count == 0 else "plain"))
 	var content_actions: HBoxContainer = app.UiKitScript.hbox(8)
 	content_actions.alignment = BoxContainer.ALIGNMENT_CENTER
-	content_actions.add_child(app.UiKitScript.button("项目内容…", func():
+	content_actions.add_child(app.UiKitScript.button("项目内容库…", func():
 		app._set_mode("content")
 		app.project_shell.content_editor.open_project_library()))
 	content_actions.add_child(app.UiKitScript.button("屏幕界面…", func():
 		preload("res://src/ui/reference_view_library.gd").open(app, "", {"layout": true})))
 	empty_actions.add_child(start)
 	empty_actions.add_child(content_actions)
-	var review: Button = app.UiKitScript.button("查看 MCP 草稿…", func():
+	var review: Button = app.UiKitScript.button("核对草稿…", func():
 		await preload("res://src/ui/mcp_draft_review.gd").open(app), "ghost")
 	review.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	empty_actions.add_child(review)
@@ -172,7 +172,7 @@ func _build_editor_ui() -> void:
 	app._set_map_loaded(false)  # 防呆：没开地图前禁用全部编辑交互
 	_build_project_view(holder)
 	app._sync_panel_buttons("map")
-	_set_status("新建地图或打开已有文件以开始编辑")
+	_set_status("点击「新建地图」开始制作，或打开一张已有地图继续。")
 
 
 ## 工作区共用同一条工具栏，切换页面时地图和导航入口保持原位。
@@ -199,12 +199,12 @@ func _build_global_bar() -> PanelContainer:
 	map_menu.add_separator("当前地图")
 	map_menu.add_item("重命名地图…", 10)
 	map_menu.add_item("复制整张地图…", 11)
-	map_menu.add_item("另存并转换格空间…", 13)
+	map_menu.add_item("复制地图并更换网格…", 13)
 	map_menu.add_item("调整地图尺寸…", 5)
-	map_menu.add_item("地图内容与出口…", 24)
+	map_menu.add_item("地图规则与跳转…", 24)
 	map_menu.add_item("批量替换瓦片…", 6)
-	map_menu.add_item("关卡游戏画面预览…", 14)
-	map_menu.add_item("实景设置出生点…", 22)
+	map_menu.add_item("预览地图的游戏画面…", 14)
+	map_menu.add_item("在游戏画面中设置出生点…", 22)
 	map_menu.add_separator("选区工具")
 	map_menu.add_item("复制跨层选区选项…", 18)
 	map_menu.add_item("跨层搬动选项…", 19)
@@ -259,7 +259,7 @@ func update_work_toolbar(mode: String) -> void:
 	_work_actions.map_play.disabled = not app.map_loaded
 	_work_actions.startup.visible = true
 	_work_actions.project_play.visible = not on_map and bool(app.manifest.get("playtest", {}).get("projectEntry", false))
-	_save_button.tooltip_text = ("保存资产清单" if mode == "asset" else "保存地图和暂存内容") + "（Ctrl+S）"
+	_save_button.tooltip_text = ("保存资产清单" if mode == "asset" else "保存地图和未保存的内容") + "（Ctrl+S）"
 	_save_button.theme_type_variation = "Button" if on_map else "PrimaryButton"
 	_save_button.disabled = on_map and not app.map_loaded
 	_nav_bar.refresh_map_label()
@@ -316,11 +316,11 @@ func _world_region_options(moving: bool) -> void:
 		app._set_status("先框选需要复制的区域。")
 		return
 	var shell: Dictionary = app._popup_body("跨层搬动选项" if moving else "复制跨层选区",
-		"拖动框内内容时包含下列项目。搬动格图保留格 ID、连边和引用。" if moving else
-		"格图只复制选中格之间的连接。带出生点粘贴会替换目标地图的出生点。")
+		"选择拖动选区时还要一起移动哪些内容。移动格图会保留格子原有的 ID 和连接。" if moving else
+		"复制格图时只带上选区内部的连接。如果复制了出生点，粘贴时会替换目标地图的出生点。")
 	var body: VBoxContainer = shell.body
 	var graph := CheckBox.new()
-	graph.text = "搬动框内格图" if moving else "包括格图和内部连边"
+	graph.text = "一起移动格图" if moving else "复制格图和内部连接"
 	graph.button_pressed = tool.move_graph if moving else true
 	body.add_child(graph)
 	var spawn := CheckBox.new()
@@ -328,9 +328,9 @@ func _world_region_options(moving: bool) -> void:
 	spawn.button_pressed = moving and tool.move_spawn
 	body.add_child(spawn)
 	var edges := CheckBox.new()
-	edges.text = "本图实例引用跟随框内规则格边" if moving else "副本引用跟随框内规则格边"
+	edges.text = "让实例仍指向移走的格边" if moving else "让副本指向新复制的格边"
 	edges.button_pressed = moving and tool.move_edges
-	edges.tooltip_text = "两端根格的中心都在框内，并且落位后仍共边时，引用才改指新边。"
+	edges.tooltip_text = "只有两侧格子的中心都在选区里，且移动或粘贴后仍相邻，引用才会更新。"
 	body.add_child(edges)
 	var pop: PopupPanel = shell.pop
 	var apply := func():
@@ -388,7 +388,7 @@ func _build_palette_column() -> PanelContainer:
 		_palette_buttons[spec[0]] = button
 		asset_row.add_child(button)
 	v.add_child(asset_row)
-	_browse_materials = app.UiKitScript.button("浏览素材库…", func(): app._palette_ctrl.open_browser(), "ghost")
+	_browse_materials = app.UiKitScript.button("选择素材…", func(): app._palette_ctrl.open_browser(), "ghost")
 	v.add_child(_browse_materials)
 	_palette_hint = app.UiKitScript.hint_label("", 190)
 	v.add_child(_palette_hint)
@@ -485,7 +485,7 @@ func _build_palette_column() -> PanelContainer:
 	gh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	grid_hint.add_child(gh)
 	var collision_gen: Button = app.UiKitScript.button("自动生成碰撞…", func(): preload("res://src/ui/collision_dialog.gd").open(app), "plain")
-	collision_gen.tooltip_text = "按地形轮廓整层生成（全部/仅边缘，可替换或叠加）"
+	collision_gen.tooltip_text = "根据所选瓦片层生成碰撞；可保留原碰撞，也可清空后重画。"
 	collision_gen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid_hint.add_child(collision_gen)
 	holder.add_child(grid_hint)
@@ -567,7 +567,7 @@ func _build_status_bar() -> PanelContainer:
 	h.add_child(_world_region_btn)
 	# 吸附开关：关掉后摆放物可落在任意像素位置（存浮点格坐标），默认开
 	_snap_btn = app.UiKitScript.button("吸附", app._toggle_snap, "toggle")
-	_snap_btn.tooltip_text = "摆放/拖动吸附到格（关掉后可按像素摆放，坐标存浮点）"
+	_snap_btn.tooltip_text = "开启时对齐网格；关闭后可以自由放在两格之间。"
 	_snap_btn.button_pressed = true
 	h.add_child(_snap_btn)
 	# 视图开关：常驻在状态栏右侧，看一眼就知道网格/碰撞显示开着没
@@ -575,8 +575,8 @@ func _build_status_bar() -> PanelContainer:
 	_grid_btn.tooltip_text = "显示 / 隐藏网格"
 	_grid_btn.button_pressed = true
 	h.add_child(_grid_btn)
-	_fit_btn = app.UiKitScript.button("取景", func(): app.canvas._fit_view(), "ghost")
-	_fit_btn.tooltip_text = "把可见内容放进视野（Home）"
+	_fit_btn = app.UiKitScript.button("查看全图", func(): app.canvas._fit_view(), "ghost")
+	_fit_btn.tooltip_text = "缩放画面，让当前可见的内容全部显示（Home）。"
 	h.add_child(_fit_btn)
 	# 独立的状态指示：光标位置 / 当前工具 / 未保存标记
 	_meta_tool = app.UiKitScript.text_label("", app.UiThemeScript.TEXT_MUTE, app.UiThemeScript.FS_META)
@@ -718,10 +718,10 @@ func _build_sel_bar() -> PanelContainer:
 	_sel_eye = app.UiKitScript.button("👁", Callable(), "toggle")
 	_sel_eye.toggled.connect(func(v: bool): _toggle_sel_visible(v))
 	_sel_eye.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
-	_sel_eye.tooltip_text = "隐藏 / 显示此实例（仅编辑器显示状态，游戏侧忽略；隐藏后点不中，再点一次恢复）"
+	_sel_eye.tooltip_text = "隐藏 / 显示此实例（只影响编辑器。隐藏后可再次点这里显示。）"
 	h.add_child(_sel_eye)
 	var go: Button = app.UiKitScript.button("编辑实例内容 →", func(): app._set_mode("content"), "ghost")
-	go.tooltip_text = "去内容编辑器给这个实例挂功能（Enter 同效）"
+	go.tooltip_text = "为选中的实体添加功能或修改参数（也可按 Enter）。"
 	go.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
 	h.add_child(go)
 	_sel_bar.visible = false
@@ -784,7 +784,7 @@ func _refresh_sel_bar() -> void:
 	# 场景实例没有实例码：只显示资产名（它不参与内容/引用体系）
 	_sel_name.text = "%s  %s" % [app._scene_name(sid), eid] if eid != "" else app._scene_name(sid)
 	if count == 0:
-		_sel_state.text = "无附加功能" if n.is_entity() else "场景实例（不挂功能）"
+		_sel_state.text = "无附加功能" if n.is_entity() else "场景图片（用于绘制，不执行功能）"
 		_sel_state.add_theme_color_override("font_color", app.UiThemeScript.TEXT_MUTE)
 	else:
 		_sel_state.text = "%d 个附加功能" % count
@@ -794,7 +794,7 @@ func _refresh_sel_bar() -> void:
 	if n.is_entity() and app.canvas != null:
 		var refs: Array = app.canvas._link_handles()
 		if not refs.is_empty():
-			_sel_state.text += " · %d 条引用（拖青点换落点）" % refs.size()
+			_sel_state.text += " · %d 条引用（可拖动青色圆点换目标）" % refs.size()
 	if _sel_eye:
 		# 静默回填（A2）：普通赋值会发 toggled → _toggle_sel_visible 再压撤销步 + 置脏，
 		# 结果是「一选中实体地图就变脏」。

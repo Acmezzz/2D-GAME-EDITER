@@ -20,7 +20,7 @@ static func open(app, layer_id := "") -> void:
 	var events := Layers.types(source)
 	var map_options := Maps.map_target_options(source)
 	var drawing_codes := Layers.drawing_codes(source)
-	var shell: Dictionary = app._popup_body("图组事件层", "多张地图可共用独立绘制、碰撞与事件。", true)
+	var shell: Dictionary = app._popup_body("图组", "让多张地图共用画面、碰撞或事件。例如，为同一章节的地图共用一套界面。", true)
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var columns := Kit.hbox(12)
@@ -30,7 +30,7 @@ static func open(app, layer_id := "") -> void:
 	stack.custom_minimum_size.x = 200
 	columns.add_child(stack)
 	stack.add_child(Kit.section_header("绘制顺序"))
-	stack.add_child(Kit.hint_label("上方遮挡下方，图组整组移动。", 200))
+	stack.add_child(Kit.hint_label("列表越靠上，画得越靠前。上移或下移会移动整个图组。", 200))
 	var list := ItemList.new()
 	list.name = "DrawingOrder"
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -44,11 +44,11 @@ static func open(app, layer_id := "") -> void:
 	movement.add_child(down)
 	var manage := Kit.hbox(6)
 	stack.add_child(manage)
-	var add := Kit.button("新建层")
-	var remove := Kit.button("删除层")
+	var add := Kit.button("新建图组")
+	var remove := Kit.button("移除图组")
 	manage.add_child(add)
 	manage.add_child(remove)
-	var edit := Kit.button("保存并编辑绘制层")
+	var edit := Kit.button("保存并打开图组画布")
 
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size.y = 260
@@ -84,16 +84,17 @@ static func open(app, layer_id := "") -> void:
 		name.text_changed.connect(func(value: String):
 			row["name"] = value
 			list.set_item_text(order.find(id), value if not value.is_empty() else id))
-		fields.add_child(Kit.field_row("层名称", name))
+		fields.add_child(Kit.field_row("图组名称", name))
 		var drawing_code: String = row.get("drawingMap", "")
 		var resolved := Maps.resolve_map(source, drawing_code)
-		fields.add_child(Kit.field_row("绘制层地图码", Kit.hint_label(
-			"用「保存并编辑绘制层」创建" if drawing_code == "" else (
-			drawing_code if resolved.status == "ok" else
-			"%s：%s，保存并编辑可重建" % [drawing_code, "地图码重复" if resolved.status == "ambiguous" else "地图缺失"]), 400)))
+		fields.add_child(Kit.field_row("图组画布", Kit.hint_label(
+			"尚未创建。点击「保存并打开图组画布」开始绘制。" if drawing_code == "" else (
+			str(resolved.key) if resolved.status == "ok" else
+			"%s（ID：%s）。可选择另一张地图，或点击「保存并打开图组画布」重建。" % [
+				"地图 ID 重复" if resolved.status == "ambiguous" else "找不到地图", drawing_code]), 400)))
 		if drawing_code != "" and resolved.status != "ok":
 			var replacement := OptionButton.new()
-			replacement.add_item("选择现有地图作为绘制层…")
+			replacement.add_item("选择现有地图作为图组画布…")
 			for option in map_options:
 				if option.code not in drawing_codes:
 					replacement.add_item("%s [%s]" % [option.name, option.code])
@@ -101,7 +102,7 @@ static func open(app, layer_id := "") -> void:
 			replacement.item_selected.connect(func(index: int):
 				if index > 0:
 					row["drawingMap"] = replacement.get_item_metadata(index))
-			fields.add_child(Kit.field_row("重新绑定", replacement))
+			fields.add_child(Kit.field_row("更换画布", replacement))
 		var all_maps := CheckBox.new()
 		all_maps.text = "适用于全部地图"
 		all_maps.button_pressed = not row.has("maps")
@@ -117,7 +118,7 @@ static func open(app, layer_id := "") -> void:
 		var total_maps := options.size()
 		for code in chosen:
 			if not options.has(code):
-				options[code] = "地图已缺失或重码"
+				options[code] = "找不到地图或地图 ID 重复"
 		var scope_hint := Kit.hint_label("", 370)
 		fields.add_child(scope_hint)
 		var refresher := func():
@@ -133,10 +134,10 @@ static func open(app, layer_id := "") -> void:
 				row["maps"] = chosen)
 		all_maps.toggled.connect(func(_enabled: bool): refresher.call())
 		var scope := LineEdit.new()
-		scope.placeholder_text = "查找地图名称或码"
+		scope.placeholder_text = "查找地图名称或 ID"
 		maps.add_child(scope)
 		var chosen_only := CheckBox.new()
-		chosen_only.text = "只看已包含地图"
+		chosen_only.text = "只看已选地图"
 		maps.add_child(chosen_only)
 		var scope_scroll := ScrollContainer.new()
 		scope_scroll.custom_minimum_size.y = 132
@@ -242,7 +243,7 @@ static func open(app, layer_id := "") -> void:
 				if id == pending_id:
 					code = plan.data.meta.code
 			else:
-				app._set_status("请先保存上一次未完成的绘制层绑定")
+				app._set_status("上次创建的图组画布还没保存。请先选中该图组并保存。")
 				return
 		elif edit_drawing and Maps.resolve_map(source, code).status != "ok":
 			plan = app._map_file_ctrl.plan_event_drawing(str(layer.get("name", id)), id)
@@ -267,5 +268,5 @@ static func open(app, layer_id := "") -> void:
 			app._map_file_ctrl.open_event_drawing.call_deferred(code)
 	edit.pressed.connect(func(): publish.call(true))
 	body.add_child(edit)
-	body.add_child(Kit.popup_buttons(func(): publish.call(false), pop.hide, "保存事件层"))
+	body.add_child(Kit.popup_buttons(func(): publish.call(false), pop.hide, "保存图组"))
 	app._open_popup(pop, Vector2i(730, 480))

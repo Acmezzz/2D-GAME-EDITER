@@ -27,7 +27,7 @@ func open() -> void:
 	# 用 sources_in：collect 在 src 为空时按契约返回空表（以前的入口因此永远空手，V4 P1）
 	var selection_layer: String = app.canvas._region_layer
 	if selection_layer == "" and not app.canvas._region_ops_ctrl.root_region_available():
-		app._set_status("图层与根格不对齐；请先在要替换的瓦片层框选。")
+		app._set_status("这层使用独立网格。请切到要替换的瓦片层，再框选一次。")
 		return
 	var src_ids: Array = TileReplace.sources_in(app.canvas, sel, selection_layer)
 	if src_ids.is_empty():
@@ -38,23 +38,23 @@ func open() -> void:
 		app._set_status("没有可用的目标图集；请先启用要用于替换的图集。")
 		return
 	var shell: Dictionary = app._popup_body("批量替换瓦片",
-		"选区 %d×%d：只替换选中源资产的格；目标图集表达不了的格先列冲突。" % [sel.size.x, sel.size.y])
+		"选区 %d×%d。只替换选区内使用原图集的瓦片；找不到对应新瓦片的位置会列出并跳过。" % [sel.size.x, sel.size.y])
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var src_opt := OptionButton.new()
 	for si in src_ids:
 		src_opt.add_item("%s（%s）" % [AssetDecl.label(app.manifest, str(si)), str(si)])
 		src_opt.set_item_metadata(src_opt.item_count - 1, str(si))
-	body.add_child(Kit.field_row("源资产", src_opt, 56))
+	body.add_child(Kit.field_row("要换掉的图集", src_opt, 56))
 	var dst_opt := OptionButton.new()
 	for t in targets:
 		var d: Dictionary = t
 		var aid2 := str(d.get("id", ""))
 		dst_opt.add_item(str(d.get("name", aid2)), dst_opt.item_count)
 		dst_opt.set_item_metadata(dst_opt.item_count - 1, aid2)
-	body.add_child(Kit.field_row("目标资产", dst_opt, 56))
+	body.add_child(Kit.field_row("换成的图集", dst_opt, 56))
 	var keep_src := CheckBox.new()
-	keep_src.text = "保持源切片坐标（不换图集格）"
+	keep_src.text = "在新图集中使用相同的行和列"
 	keep_src.button_pressed = true
 	body.add_child(keep_src)
 	var cell_opt := OptionButton.new()

@@ -13,7 +13,7 @@ var app
 var _switch_btn: Button
 var _switch_menu: PopupMenu
 var _mode_btns := {}
-var _mode_names := [["map", "关卡"], ["content", "内容"], ["asset", "资产"]]
+var _mode_names := [["map", "地图"], ["content", "内容"], ["asset", "资产"]]
 const QUICK_MAP_LIMIT := 8
 
 func _init(host) -> void:
@@ -21,7 +21,7 @@ func _init(host) -> void:
 	add_theme_constant_override("separation", 6)
 
 func build() -> void:
-	_switch_btn = Kit.button("地图 ▾", Callable(), "plain")
+	_switch_btn = Kit.button("打开地图 ▾", Callable(), "plain")
 	_switch_btn.tooltip_text = "打开、切换地图（Ctrl+O 浏览项目地图）"
 	_switch_btn.custom_minimum_size = Vector2(144, 0)
 	_switch_btn.clip_text = true
@@ -39,9 +39,9 @@ func build() -> void:
 	for spec in _mode_names:
 		var mode := str(spec[0])
 		var btn: Button = Kit.button(str(spec[1]), _on_mode.bind(mode), "toggle")
-		btn.tooltip_text = {"map": "关卡：摆放地图（Esc 返回）",
-			"content": "内容：给实例挂功能、填内容（Esc 返回）",
-			"asset": "资产：资产图鉴与功能挂载（Esc 返回）"}.get(mode, "")
+		btn.tooltip_text = {"map": "地图：画场景、摆放角色和物件（Esc 返回）",
+			"content": "内容：设置已摆放实体的功能和参数",
+			"asset": "资产：查看素材、设置实体类型的自带功能"}.get(mode, "")
 		_mode_btns[mode] = btn
 		add_child(btn)
 
@@ -54,7 +54,7 @@ func set_mode(mode: String) -> void:
 func refresh_map_label() -> void:
 	var map_name: String = app.cur_map_name if app.map_loaded else ""
 	var unsaved: bool = app.map_loaded and app.canvas.modified_flag
-	_switch_btn.text = "▾  " + ("地图" if map_name == "" else ("• " if unsaved else "") + map_name)
+	_switch_btn.text = "▾  " + ("打开地图" if map_name == "" else ("• " if unsaved else "") + map_name)
 	_switch_btn.tooltip_text = ("当前地图：" + map_name + ("（未保存）" if unsaved else "") + "\n" if map_name != "" else "") + \
 		"切换地图及地图工具（Ctrl+O 浏览项目地图）"
 
@@ -93,7 +93,7 @@ func _refresh_map_menu() -> void:
 		for nm in quick:
 			var code := str(codes.get(nm, ""))
 			var caption := ("★ " if code in pinned else "") + str(nm)
-			_switch_menu.add_item(caption + (" · 图组绘制层" if code in drawings else ""), _menu_binds.size())
+			_switch_menu.add_item(caption + (" · 图组画布" if code in drawings else ""), _menu_binds.size())
 			_menu_binds.append({"name": nm, "code": code})
 			if nm == app.cur_map_name:
 				var index := _switch_menu.item_count - 1
@@ -108,19 +108,19 @@ func _refresh_map_menu() -> void:
 		_switch_menu.add_item("（还没有地图）")
 		_switch_menu.set_item_disabled(_switch_menu.item_count - 1, true)
 	_switch_menu.add_separator()
-	_switch_menu.add_item("编辑当前地图格图…", _MENU_CELL_GRAPH)
+	_switch_menu.add_item("编辑格图…", _MENU_CELL_GRAPH)
 	_switch_menu.set_item_disabled(_switch_menu.item_count - 1, not app.map_loaded)
-	_switch_menu.add_item("编辑项目世界布局…", _MENU_WORLD)
-	_switch_menu.add_item("图组 · 绘制与事件…", _MENU_EVENTS)
+	_switch_menu.add_item("世界布局…", _MENU_WORLD)
+	_switch_menu.add_item("图组…", _MENU_EVENTS)
 	if app.map_loaded and not app.manifest.get(EventLayers.KEY, {}).is_empty():
-		_switch_menu.add_check_item("显示其他绘制与碰撞作为参照", _MENU_DRAWING_CONTEXT)
+		_switch_menu.add_check_item("显示叠加的画面与碰撞（只读）", _MENU_DRAWING_CONTEXT)
 		_switch_menu.set_item_checked(_switch_menu.item_count - 1, app.canvas.show_event_context)
 		if app.canvas.cur_map_code() in EventLayers.drawing_codes(app.manifest):
-			_switch_menu.add_item("选择图组叠加参照…", _MENU_GROUP_PREVIEW)
+			_switch_menu.add_item("选择一张地图预览图组叠加效果…", _MENU_GROUP_PREVIEW)
 	# 草稿恢复入口（A3）：只列真正有草稿的地图码，避免菜单变成大杂烩
 	_switch_menu.add_separator()
 	_switch_menu.add_item("刷新地图文件", _MENU_REFRESH_MAPS)
-	_switch_menu.add_item("查看 MCP 草稿…", _MENU_MCP_DRAFTS)
+	_switch_menu.add_item("核对草稿…", _MENU_MCP_DRAFTS)
 	var draft_keys: Array = preload("res://src/map/recovery.gd").list_drafts(app.manifest)
 	if not draft_keys.is_empty():
 		_switch_menu.add_item("恢复草稿…", _MENU_DRAFTS)
@@ -142,7 +142,7 @@ func open_map_browser() -> void:
 	var scopes := HFlowContainer.new()
 	body.add_child(scopes)
 	var search := LineEdit.new()
-	search.placeholder_text = "地图名称或码"
+	search.placeholder_text = "地图名称或 ID"
 	search.clear_button_enabled = true
 	body.add_child(search)
 	var list := ItemList.new()
@@ -172,7 +172,7 @@ func open_map_browser() -> void:
 		var indices := list.get_selected_items()
 		return list.get_item_metadata(indices[0]) if not indices.is_empty() else {}
 	var pin := Kit.button("固定到地图菜单", Callable(), "ghost")
-	var materials := Kit.button("参照这张图的素材…", Callable(), "ghost")
+	var materials := Kit.button("使用所选地图的素材…", Callable(), "ghost")
 	var footer := Kit.popup_buttons(Callable(), pop.hide, "打开地图")
 	var open_btn := footer.get_child(-1) as Button
 	var sync_selection := func():
@@ -180,7 +180,7 @@ func open_map_browser() -> void:
 		pin.disabled = row.get("code", "") == ""
 		pin.text = "取消固定" if row.get("code", "") in pinned else "固定到地图菜单"
 		materials.disabled = row.is_empty() or not app.map_loaded
-		materials.tooltip_text = "先打开一张作为摆放目标的地图。" if not app.map_loaded else \
+		materials.tooltip_text = "先打开要摆放素材的那张地图。" if not app.map_loaded else \
 			"在当前地图上使用所选地图用过的素材。"
 		open_btn.disabled = row.is_empty()
 	var all := names.duplicate()
@@ -197,7 +197,7 @@ func open_map_browser() -> void:
 				continue
 			var caption: String = ("★ " if code in pinned else "") + str(name_)
 			if code in drawings:
-				caption += " · 图组绘制"
+				caption += " · 图组画布"
 			if code != "" and code == current:
 				caption += " · 当前"
 			if q != "" and q not in caption.to_lower():
@@ -255,7 +255,7 @@ func open_map_browser() -> void:
 	open_btn.pressed.connect(open)
 	var group := ButtonGroup.new()
 	for i in 4:
-		var tab := Kit.button(["全部地图", "近期打开", "关联地图", "已固定"][i], func():
+		var tab := Kit.button(["全部地图", "近期打开", "相关地图", "已固定"][i], func():
 			state.scope = i
 			refill.call(), "toggle")
 		tab.button_group = group
@@ -270,14 +270,14 @@ func open_map_browser() -> void:
 	app._open_popup(pop)
 	search.grab_focus()
 
-## 草稿列表弹窗：每份草稿给「恢复 / 查看正式图 / 丢弃」三个选择。
+## 草稿列表弹窗：每份草稿给「恢复 / 打开已保存的地图 / 丢弃」三个选择。
 func _open_draft_picker() -> void:
 	var rec := preload("res://src/map/recovery.gd")
 	var keys: Array = rec.list_drafts(app.manifest)
 	if keys.is_empty():
 		app._set_status("没有可恢复的草稿")
 		return
-	var shell: Dictionary = app._popup_body("恢复草稿", "草稿在 editor/drafts/：恢复只改画布，Ctrl+S 才写回正式图。")
+	var shell: Dictionary = app._popup_body("恢复草稿", "打开草稿会替换画布上的内容。按 Ctrl+S 才会保存到原地图。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	for k in keys:
@@ -292,7 +292,7 @@ func _open_draft_picker() -> void:
 		row.add_child(app.UiKitScript.button("恢复", func():
 			pop.hide()
 			draft_pick(key, "restore"), "primary"))
-		row.add_child(app.UiKitScript.button("查看正式图", func():
+		row.add_child(app.UiKitScript.button("打开已保存的地图", func():
 			pop.hide()
 			draft_pick(key, "open"), "ghost"))
 		row.add_child(app.UiKitScript.button("丢弃", func():
@@ -328,7 +328,7 @@ func _on_map_selected(id: int) -> void:
 		app.MapStore.invalidate_read_cache()
 		if app.map_loaded:
 			app._map_file_ctrl.refresh_event_drawings()
-		app._set_status("已刷新地图文件索引")
+		app._set_status("已刷新地图列表")
 		return
 	if id == _MENU_DRAWING_CONTEXT:
 		app.canvas.show_event_context = not app.canvas.show_event_context

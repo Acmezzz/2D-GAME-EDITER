@@ -69,7 +69,7 @@ static func blocked_removals(manifest: Dictionary, before: Dictionary, after: Di
 	var targets := [{"target": manifest.get("startup", {}).get("target", {}), "path": "startup.target"}]
 	targets.append_array(ReferenceIndex.view_map_refs(manifest))
 	for ref in EventLayers.references(manifest):
-		targets.append({"target": ref.target, "path": "图组事件层 · " + ref.name})
+		targets.append({"target": ref.target, "path": "图组 · " + ref.name})
 	for ref in targets:
 		project_refs.append({"kind": "flow_target", "value": ref.target, "path": ref.path, "decl": {}})
 	var error := _broken_link(manifest, {}, project_refs, before, after)

@@ -7,14 +7,14 @@ static func open(app) -> void:
 	if not app.map_loaded:
 		app._set_status("无地图：先新建或打开一张地图")
 		return
-	var shell: Dictionary = app._popup_body("从地形生成碰撞", "只写碰撞层，不改地形；整体算一个撤销步。")
+	var shell: Dictionary = app._popup_body("从地形生成碰撞", "根据选定的瓦片图层画碰撞，不会改变地形。可用 Ctrl+Z 撤销。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var strat := OptionButton.new()
 	strat.add_item("全部地形格（整块实心）")
 	strat.add_item("仅顶部表面（可站立平台）")
 	strat.add_item("仅外轮廓（贴边一圈）")
-	body.add_child(UiKitScript.field_row("策略", strat, UiKitScript.LABEL_W))
+	body.add_child(UiKitScript.field_row("生成范围", strat, UiKitScript.LABEL_W))
 	# 源地形层：默认取当前普通层；停在碰撞层时列全部普通层的手选入口。
 	# 元数据存**层码**而不是下标：弹窗开着时层可能被增删/换序（弹窗不独占），
 	# 按下标提交会从另一层推导碰撞（V4 P1）。
@@ -35,7 +35,7 @@ static func open(app) -> void:
 	if not found and src_opt.item_count > 0:
 		src_opt.select(0)   # 没有可用当前层（如全是空壳层）：默认第一项，别留空选
 	src_opt.tooltip_text = "从哪一层的瓦片推导碰撞；碰撞层本身不能作来源"
-	body.add_child(UiKitScript.field_row("源层", src_opt, UiKitScript.LABEL_W))
+	body.add_child(UiKitScript.field_row("依据的图层", src_opt, UiKitScript.LABEL_W))
 	# 现读：层码 → 当前下标（层已删 = -1，生成前会据此拒绝）
 	var src_layer := func() -> int:
 		if src_opt.selected < 0:

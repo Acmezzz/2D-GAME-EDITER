@@ -29,7 +29,7 @@ func build_picker() -> HBoxContainer:
 	_layer_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_layer_btn)
 	_manage_btn = app.UiKitScript.button("管理", _open_layer_manager, "ghost")
-	_manage_btn.tooltip_text = "图层管理：新建 / 改名 / 排序 / 删除 / 运行时可见"
+	_manage_btn.tooltip_text = "新建、改名或排序图层，也可设置游戏开始时是否显示。"
 	row.add_child(_manage_btn)
 	_layer_menu = PopupPanel.new()
 	var scroll := ScrollContainer.new()
@@ -117,7 +117,7 @@ func _toggle_layer_menu() -> void:
 ## （画布 load_data 重建是异步的，不阻塞弹窗刷新）。碰撞元层不是栈层，不进列表。
 func _open_layer_manager() -> void:
 	var shell: Dictionary = app._popup_body("图层管理",
-		"新建 / 改名（回车提交）/ 上下排序 / 删除；「运行时」= 游戏开局该层是否显示")
+		"按 Enter 确认图层名称和数值；用箭头调整顺序。记得保存地图。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	_layer_mgr = pop
@@ -162,7 +162,7 @@ func _rebuild_layer_mgr() -> void:
 	var decl: Array = app.canvas.layers_decl()
 	var scroll := _layer_mgr_rows.get_parent() as ScrollContainer
 	if scroll != null:
-		scroll.custom_minimum_size.y = clampf(decl.size() * 54.0, 54.0, 360.0)
+		scroll.custom_minimum_size.y = clampf(decl.size() * 88.0, 88.0, 360.0)
 	if decl.is_empty():
 		_layer_mgr_rows.add_child(app.UiKitScript.hint_label(
 			"还没有图层——下方输入名字后点「新建层」。", app.POPUP_BODY_W))
@@ -203,7 +203,8 @@ func _layer_mgr_row(i: int, decl: Dictionary) -> Control:
 	row.add_child(nm)
 	var vis := CheckBox.new()
 	vis.button_pressed = bool(decl.get("visible", true))
-	vis.tooltip_text = "运行时初始可见（差分视图用）"
+	vis.text = "开局显示"
+	vis.tooltip_text = "游戏开始时显示此层。这与编辑器中的显示开关各自独立。"
 	vis.toggled.connect(func(on: bool):
 		var at := _idx_of_lid(lid)
 		if at < 0:
@@ -213,14 +214,14 @@ func _layer_mgr_row(i: int, decl: Dictionary) -> Control:
 		app._editor_state_ctrl.sync_ui())
 	row.add_child(vis)
 	var blend_opt := OptionButton.new()
-	blend_opt.add_item("混合")
+	blend_opt.add_item("正常")
 	blend_opt.set_item_metadata(0, "mix")
 	blend_opt.add_item("加法")
 	blend_opt.set_item_metadata(1, "add")
 	blend_opt.add_item("相乘")
 	blend_opt.set_item_metadata(2, "mul")
 	blend_opt.select({"mix": 0, "add": 1, "mul": 2}.get(str(decl.get("blend", "mix")), 0))
-	blend_opt.tooltip_text = "层混合模式：混合（缺省）/ 加法（发光类）/ 相乘（遮罩类）"
+	blend_opt.tooltip_text = "设置颜色怎样与下方图层叠加：正常、加法（如发光）或相乘（如阴影）。"
 	blend_opt.item_selected.connect(func(idx: int):
 		var at := _idx_of_lid(lid)
 		if at < 0:
@@ -231,7 +232,7 @@ func _layer_mgr_row(i: int, decl: Dictionary) -> Control:
 	var tile_grid := OptionButton.new()
 	tile_grid.name = "LayerTileGrid_" + lid
 	tile_grid.allow_reselect = true
-	tile_grid.tooltip_text = "独立瓦片格系。仅空瓦片层可切换；碰撞、出生点与实例坐标仍沿用地图格系。"
+	tile_grid.tooltip_text = "只更改这一层瓦片使用的网格，碰撞、出生点和实体位置不变。已有瓦片时，请用「复制到新网格」。"
 	var configured: Dictionary = decl.get("tileGrid", {}) if decl.get("tileGrid") is Dictionary else {}
 	var chosen := -1
 	for preset in TILE_GRID_PRESETS:
@@ -240,7 +241,7 @@ func _layer_mgr_row(i: int, decl: Dictionary) -> Control:
 		tile_grid.set_item_metadata(slot, preset[1])
 		if configured == preset[1]:
 			chosen = slot
-	tile_grid.add_item("自定义格系…")
+	tile_grid.add_item("自定义瓦片网格…")
 	var custom_at := tile_grid.item_count - 1
 	if chosen < 0:
 		chosen = custom_at
@@ -259,7 +260,7 @@ func _layer_mgr_row(i: int, decl: Dictionary) -> Control:
 		_rebuild_layer_mgr()
 		app._editor_state_ctrl.sync_ui())
 	row.add_child(tile_grid)
-	var migrate_button = app.UiKitScript.button("迁移格系…", func():
+	var migrate_button = app.UiKitScript.button("复制到新网格…", func():
 		_layer_mgr.hide()
 		_open_grid_conversion(lid, configured), "ghost")
 	migrate_button.name = "ConvertTileGrid_" + lid
@@ -316,8 +317,8 @@ func _open_grid_conversion(lid: String, initial: Dictionary) -> void:
 	var at := _idx_of_lid(lid)
 	if at < 0:
 		return
-	var shell: Dictionary = app._popup_body("迁移瓦片到新格系",
-		"副本插在源层上方，只带瓦片和图层显示参数。实例、碰撞、格图和现有引用留在原处。")
+	var shell: Dictionary = app._popup_body("复制瓦片到新网格",
+		"在原图层上方新建一层，复制瓦片和显示设置。原图层及其中的实例、碰撞和连接保持原样。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var kit = app.UiKitScript
@@ -333,7 +334,7 @@ func _open_grid_conversion(lid: String, initial: Dictionary) -> void:
 	grids.add_item("自定义斜四边格")
 	grids.add_item("自定义斜三角格")
 	grids.select(1)
-	body.add_child(kit.field_row("目标格系", grids))
+	body.add_child(kit.field_row("新网格", grids))
 	var custom := VBoxContainer.new()
 	body.add_child(custom)
 	var parsed := GridSpace.parse_basis(initial)
@@ -344,18 +345,18 @@ func _open_grid_conversion(lid: String, initial: Dictionary) -> void:
 	custom.hide()
 	var by_center := CheckBox.new()
 	by_center.name = "LayerConversionByCenter"
-	by_center.text = "按源格像素中心拾取目标格"
+	by_center.text = "按瓦片原来的位置找新格子"
 	by_center.button_pressed = true
 	body.add_child(by_center)
-	body.add_child(kit.hint_label("取消勾选则保留格号。若有越界或多格重叠，整批不会应用。", 420))
+	body.add_child(kit.hint_label("取消勾选就保留格子编号。如果有瓦片越界，或有多块瓦片落在同一格，不会创建新图层。", 420))
 	var status: Label = kit.hint_label("", 420)
 	body.add_child(status)
 	var frozen := {"plan": {}}
-	var publish: Button = kit.button("检查瓦片迁移", Callable(), "primary")
+	var publish: Button = kit.button("预览新图层", Callable(), "primary")
 	body.add_child(publish)
 	var reset := func():
 		frozen.plan = {}
-		publish.text = "检查瓦片迁移"
+		publish.text = "预览新图层"
 		status.text = ""
 	title.text_changed.connect(func(_s: String): reset.call())
 	grids.item_selected.connect(func(i: int):
@@ -374,7 +375,7 @@ func _open_grid_conversion(lid: String, initial: Dictionary) -> void:
 				if is_instance_valid(pop):
 					pop.hide()
 				app._editor_state_ctrl.sync_ui()
-				app._set_status("已生成迁移图层。可撤销，保存地图后写盘。")
+				app._set_status("已创建新图层。按 Ctrl+S 保存，或用 Ctrl+Z 撤销。")
 			elif is_instance_valid(publish):
 				reset.call()
 				publish.disabled = false
@@ -401,14 +402,14 @@ func _open_grid_conversion(lid: String, initial: Dictionary) -> void:
 		else:
 			status.text = "新层将写入 %d 格，其中 %d 格的格号改变。源层保持原样。" % [plan.count, plan.moved]
 			frozen.plan = plan
-			publish.text = "创建迁移图层"
+			publish.text = "创建新图层"
 		pop.size = pop.get_contents_minimum_size().ceil().min(Vector2i(app.get_viewport_rect().size) - Vector2i(40, 40)))
 	app._open_popup(pop)
 
 func _open_custom_grid(lid: String, initial: Dictionary) -> void:
 	var cvs = app.canvas
 	var source: Dictionary = cvs.map_data
-	var shell: Dictionary = app._popup_body("图层自定义格系", "双基以图层局部像素为单位；支持四边格和三角格。")
+	var shell: Dictionary = app._popup_body("自定义图层网格", "用像素设置网格沿两个方向的移动距离。支持四边格和三角格。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var kit = app.UiKitScript
@@ -417,7 +418,7 @@ func _open_custom_grid(lid: String, initial: Dictionary) -> void:
 	topology.add_item("四边格")
 	topology.add_item("三角格")
 	topology.select(1 if initial.get("gridTopology") == "triangles" else 0)
-	body.add_child(kit.field_row("格拓扑", topology))
+	body.add_child(kit.field_row("格子形状", topology))
 	var parsed := GridSpace.parse_basis(initial)
 	var basis := BasisFields.add_to(body, "LayerCustom", cvs.grid.tile,
 		initial.get("gridBasis", []) if parsed.ok else [])
@@ -425,7 +426,7 @@ func _open_custom_grid(lid: String, initial: Dictionary) -> void:
 	basis.enabled.hide()
 	var status: Label = kit.hint_label("", 380)
 	body.add_child(status)
-	body.add_child(kit.button("应用图层格系", func():
+	body.add_child(kit.button("应用网格设置", func():
 		var at := _idx_of_lid(lid)
 		if at < 0 or app.canvas != cvs or not is_same(cvs.map_data, source):
 			status.text = "地图或图层已经改变，请重新打开设置。"
@@ -449,17 +450,20 @@ func _open_custom_grid(lid: String, initial: Dictionary) -> void:
 	app._open_popup(pop)
 
 ## 数字字段（回车提交；非法输入回填当前值）
-func _num_field(init: float, tip: String, cb: Callable) -> LineEdit:
+func _num_field(label: String, init: float, tip: String, cb: Callable) -> Control:
 	var f := LineEdit.new()
 	f.text = str(init)
 	f.tooltip_text = tip
-	f.custom_minimum_size.x = 48
+	f.custom_minimum_size.x = 56
 	f.text_submitted.connect(func(s: String):
 		if s.is_valid_float() and is_finite(float(s)):
 			cb.call(float(s))
 		else:
 			f.text = str(init))
-	return f
+	var field = app.UiKitScript.vbox(2)
+	field.add_child(app.UiKitScript.text_label(label, app.UiThemeScript.TEXT_DIM, app.UiThemeScript.FS_META))
+	field.add_child(f)
+	return field
 
 ## 当前层的偏移分量（提交时现读，避免闭包里留过期快照）
 func _cur_off(i: int, comp: int) -> float:
@@ -474,14 +478,15 @@ func _cur_off(i: int, comp: int) -> float:
 ## 参数行（R-04 控件批）：y排序开关 + 视差/偏移/缩放数字字段，改动走 layer_set_param 重建。
 ## 同 _layer_mgr_row：回调按层码重新定位，不信任建行时的下标（V4 P1）。
 func _layer_mgr_params(i: int, decl: Dictionary) -> Control:
-	var row = app.UiKitScript.hbox(6)
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", 8)
 	var lid := str(decl.get("id", ""))
 	var ys := CheckBox.new()
-	ys.text = "y排序"
+	ys.text = "按上下位置排序"
 	ys.button_pressed = bool(decl.get("ySort", false))
 	var custom_tiles: bool = app.canvas.uses_custom_tile_view(i)
-	ys.tooltip_text = ("自定义格层只对自动排序的实例生效。瓦片整层绘制；需要遮挡时请用前后图层。"
-		if custom_tiles else "在本层内按 Y 坐标排序瓦片和自动排序的实例。")
+	ys.tooltip_text = ("这一层使用自定义网格，只有参与自动排序的实体会按 Y 坐标互相遮挡。瓦片请用前后图层控制遮挡。"
+		if custom_tiles else "在本层按 Y 坐标排序瓦片和参与自动排序的实体。例如，人物向下走到树前时会挡住树。")
 	ys.toggled.connect(func(on: bool):
 		var at := _idx_of_lid(lid)
 		if at < 0:
@@ -496,7 +501,7 @@ func _layer_mgr_params(i: int, decl: Dictionary) -> Control:
 		hint.text = "仅实例"
 		hint.tooltip_text = ys.tooltip_text
 		row.add_child(hint)
-	row.add_child(_num_field(float(decl.get("parallax", 1.0)), "视差：1 正常，0.5 半速，0 固定，负值反向，>1 加速（回车提交）", func(v: float):
+	row.add_child(_num_field("视差速度", float(decl.get("parallax", 1.0)), "视差：镜头移动时，1 是正常速度，0.5 是半速，0 是固定，负数是反向。按 Enter 确认。", func(v: float):
 		var at := _idx_of_lid(lid)
 		if at < 0:
 			_rebuild_layer_mgr()
@@ -504,7 +509,7 @@ func _layer_mgr_params(i: int, decl: Dictionary) -> Control:
 		await app.canvas.layer_set_param(at, "parallax", v)
 		_rebuild_layer_mgr()
 		app._editor_state_ctrl.sync_ui()))
-	row.add_child(_num_field(_cur_off(i, 0), "层偏移 X（像素，回车提交）", func(v: float):
+	row.add_child(_num_field("横向偏移", _cur_off(i, 0), "横向移动整层（像素）。按 Enter 确认。", func(v: float):
 		var at := _idx_of_lid(lid)
 		if at < 0:
 			_rebuild_layer_mgr()
@@ -512,7 +517,7 @@ func _layer_mgr_params(i: int, decl: Dictionary) -> Control:
 		await app.canvas.layer_set_param(at, "offset", Vector2(v, _cur_off(at, 1)))
 		_rebuild_layer_mgr()
 		app._editor_state_ctrl.sync_ui()))
-	row.add_child(_num_field(_cur_off(i, 1), "层偏移 Y（像素，回车提交）", func(v: float):
+	row.add_child(_num_field("纵向偏移", _cur_off(i, 1), "纵向移动整层（像素）。按 Enter 确认。", func(v: float):
 		var at := _idx_of_lid(lid)
 		if at < 0:
 			_rebuild_layer_mgr()
@@ -520,7 +525,7 @@ func _layer_mgr_params(i: int, decl: Dictionary) -> Control:
 		await app.canvas.layer_set_param(at, "offset", Vector2(_cur_off(at, 0), v))
 		_rebuild_layer_mgr()
 		app._editor_state_ctrl.sync_ui()))
-	row.add_child(_num_field(float(decl.get("scale", 1.0)), "层缩放（>0，回车提交）", func(v: float):
+	row.add_child(_num_field("缩放倍数", float(decl.get("scale", 1.0)), "1 是原大小，0.5 是一半，2 是两倍。按 Enter 确认。", func(v: float):
 		if v <= 0.0:
 			app._set_status(" 层缩放必须大于 0（当前输入 %g 未应用）" % v)
 			_rebuild_layer_mgr()

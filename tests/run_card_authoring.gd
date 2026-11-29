@@ -72,11 +72,11 @@ func run() -> void:
 	EventLayerDialog.open(app)
 	await process_frame
 	var event_popup := visible_popup()
-	press(event_popup, "新建层")
+	press(event_popup, "新建图组")
 	var scorer: OptionButton = collect(event_popup, "OptionButton").back()
 	check(scorer.item_count == 2, "the scoring event offers only compatible published contents")
 	choose(scorer, JSON.stringify(rule_target))
-	press(event_popup, "保存事件层")
+	press(event_popup, "保存图组")
 	await process_frame
 	var layer_ids: Array = app.manifest.get("eventLayers", {}).keys()
 	if not check(layer_ids.size() == 1, "the scoring event layer was published"):
@@ -133,10 +133,10 @@ func run() -> void:
 	check(app.manifest.startup.target == {"function": "encounter", "content": "project-harbor"},
 		"the published startup choice survives reloading")
 	var form = app.project_shell.content_editor._form
-	check(form._delete_blocked_reason("encounter", "project-harbor").contains("正式启动入口"),
+	check(form._delete_blocked_reason("encounter", "project-harbor").contains("游戏启动入口"),
 		"deletion identifies the active startup target")
 	check(app.manifest.eventLayers[layer_id].events.SCOR == rule_target
-		and form._delete_blocked_reason("score_rules", "project-double").contains("图组事件层"),
+		and form._delete_blocked_reason("score_rules", "project-double").contains("图组"),
 		"the published event layer survives reloading and protects its referenced content")
 	press(app, "试玩项目")
 	var controller = app._playtest_ctrl

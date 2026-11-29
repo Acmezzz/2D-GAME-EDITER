@@ -41,7 +41,7 @@ func open() -> void:
 	if not host.commit_fields():
 		return
 	var shell: Dictionary = app._popup_body("项目内容库",
-		"内容可以独立创建，由游戏按 ID 读取，也可以被字段或实例绑定引用。")
+		"在这里创建可重复使用的内容。例如，新建一段对话后，可以让多个角色使用它。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var kinds := OptionButton.new()
@@ -84,7 +84,7 @@ func open() -> void:
 	play_board.name = "ContentPlaytestMap"
 	var board_row := Kit.field_row("试玩地图", play_board, 82)
 	if manifest.get("playtest", {}).get("contentEntryMap") == true:
-		StartupDialog.fill_content_maps(play_board, manifest, "", "（无地图上下文）")
+		StartupDialog.fill_content_maps(play_board, manifest, "", "（不指定地图）")
 	body.add_child(board_row)
 	var play := Kit.button("试玩所选内容", func():
 		var entry: Dictionary = selected_entry.call()
@@ -107,7 +107,7 @@ func open() -> void:
 		draft["name"] = str(draft.get("name", cid)) + "（副本）"
 		pop.hide()
 		open_item.call_deferred(kind, "", "", "", draft), "ghost")
-	copy.tooltip_text = "复制独立内容及其演出步骤。保存时创建新 ID，原内容及外部引用保持不变。"
+	copy.tooltip_text = "复制内容和演出步骤。保存后可以单独编辑副本，原内容和使用它的地方不会改变。"
 	var edit_selected := Button.new()
 	edit_selected.text = "编辑所选"
 	edit_selected.theme_type_variation = "PrimaryButton"
@@ -171,7 +171,7 @@ func open() -> void:
 	add.disabled = keys.is_empty()
 	controls.add_child(add)
 	controls.add_child(copy)
-	controls.add_child(Kit.button("使用处 / 改绑…", func():
+	controls.add_child(Kit.button("查看使用位置 / 批量替换…", func():
 		var selected := list.get_selected_items()
 		if selected.is_empty():
 			return
@@ -183,12 +183,12 @@ func open() -> void:
 		pop.hide()
 		_open_flow.call_deferred())
 	controls.add_child(relations)
-	controls.add_child(Kit.button("图组事件…", func():
+	controls.add_child(Kit.button("图组…", func():
 		pop.hide()
 		EventLayerDialog.open.call_deferred(app)))
 	controls.add_child(play)
 	if keys.is_empty():
-		body.add_child(Kit.hint_label("游戏工程侧为项目声明功能后，这里才有可创建的内容类型。", 420))
+		body.add_child(Kit.hint_label("项目还没有可新建的内容类型。请让游戏开发者添加相应功能。", 420))
 	var footer := Kit.hbox(8)
 	footer.set_meta("dialog_actions", true)
 	footer.add_child(Kit.spacer())
@@ -205,7 +205,7 @@ func open() -> void:
 func _open_flow() -> void:
 	var source := manifest
 	var shell: Dictionary = app._popup_body("项目流程关系",
-		"查看地图、实例、内容和屏幕的出口。实例出口可跳到地图中的字段修改；游戏决定何时跳转。", true)
+		"查看地图、实例、内容和游戏界面之间的跳转。选一项并查看它会去哪里，或从哪里进入。何时跳转由游戏决定。", true)
 	var pop: PopupPanel = shell.pop
 	FrameDialog.keep_on_focus_loss(pop)
 	var body: VBoxContainer = shell.body
@@ -244,7 +244,7 @@ func _open_flow() -> void:
 	source_search.placeholder_text = "按内容名、类型或 ID 查找；回车选中首个匹配"
 	var target_search := LineEdit.new()
 	target_search.name = "FlowTargetSearch"
-	target_search.placeholder_text = "按名称、类型或 ID 筛选可接目标"
+	target_search.placeholder_text = "搜索可选目标的名称、类型或 ID"
 	node.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	target.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	fields.add_child(Kit.field_row("查找来源", source_search, 82))
@@ -254,10 +254,10 @@ func _open_flow() -> void:
 	fields.add_child(Kit.field_row("目标", target, 82))
 	var content_map := OptionButton.new()
 	content_map.name = "FlowStartupContentMap"
-	var content_map_row := Kit.field_row("内容配对地图", content_map, 82)
+	var content_map_row := Kit.field_row("关联地图", content_map, 82)
 	content_map_row.hide()
 	fields.add_child(content_map_row)
-	fields.add_child(Kit.field_row("待修引用", broken, 82))
+	fields.add_child(Kit.field_row("找不到的目标", broken, 82))
 	fields.add_child(entry_row)
 	var neighbors_only := CheckButton.new()
 	neighbors_only.name = "FlowDirectOnly"
@@ -302,7 +302,7 @@ func _open_flow() -> void:
 		var edge: Dictionary = state.slots[slot.selected]
 		target.disabled = edge.has("event_layer")
 		if target.disabled:
-			target.set_item_text(0, "在图组事件层编辑")
+			target.set_item_text(0, "在「图组」里修改")
 			target.select(0)
 			return
 		var match_idx := 0
@@ -425,7 +425,7 @@ func _open_flow() -> void:
 			neighbors_only.set_pressed_no_signal(state.graph.nodes.size() > 250)
 		fill_sources.call(key)
 		broken.clear()
-		broken.add_item("选择一条待修引用…" if not state.graph.external.is_empty() else "没有待修引用")
+		broken.add_item("选择一条找不到的目标…" if not state.graph.external.is_empty() else "没有找不到的目标")
 		broken.set_item_disabled(0, true)
 		for edge in state.graph.external:
 			broken.add_item("%s/%s · %s → %s/%s" % [edge.fn_id, edge.cid, edge.label, edge.fn, edge.value])
@@ -434,7 +434,7 @@ func _open_flow() -> void:
 		if not neighbors_only.button_pressed:
 			view.set_data(state.graph)
 		fill_slots.call()
-		notice.text = "%d 条关系，%d 条失效引用，%d 个内容文件无法读取。可改接已建立分支或条件行内的引用。" % [
+		notice.text = "%d 条关系，%d 条失效引用，%d 个内容文件无法读取。选中一项后，可以更换它指向的目标。" % [
 			state.graph.edges.size(), state.graph.external.size(), state.graph.bad.size()]
 	var pick := func(key: String):
 		if not state.source_positions.has(key):
@@ -519,7 +519,7 @@ func _open_flow() -> void:
 			if section == "startup" and StartupTargets.needs_content_map(current, next):
 				context_map = content_map.get_selected_metadata()
 				if not StartupTargets.content_map_available(source, context_map):
-					notice.text = "请为内容开局选择可读取的地图。"
+					notice.text = "请为这份启动内容选择一张已保存、能打开的地图。"
 					return
 			if next == current.get("target", {}) and context_map == current.get("contentMap", ""):
 				notice.text = "关系未变。"
@@ -553,14 +553,14 @@ func _open_flow() -> void:
 			if not is_instance_valid(pop) or not pop.visible or not is_same(app.manifest, source):
 				return
 			if not opened:
-				notice.text = "未打开源地图，未应用关系。"
+				notice.text = "没有打开这条关系所在的地图，未保存改动。"
 				return
 			var values := MapFlow.targets(app.canvas.map_data, edge.map_section).duplicate()
 			var decl: Dictionary = MapFlow.declarations(source, edge.map_section).get(edge.field, {})
 			var resolved := next.is_empty() or StartupTargets.destination_available(
 				source, decl, next, {edge.cid: app.canvas.arrival_snapshot()})
 			if values.get(edge.field) != edge.target or not resolved:
-				notice.text = "工作副本的关系已变更，或目标失效。请在地图设置中核对。"
+				notice.text = "这条关系已经修改，或目标已不存在。请在「地图规则与跳转」里检查。"
 				return
 			if (next.is_empty() and not values.has(edge.field)) or next == values.get(edge.field):
 				notice.text = "关系未变。"
@@ -571,7 +571,7 @@ func _open_flow() -> void:
 				values[edge.field] = next
 			MapFlowDialog.apply_targets(app.canvas, {edge.map_section: values})
 			pop.hide()
-			app._set_status("地图关系已应用到工作副本；保存地图后生效。")
+			app._set_status("已修改地图上的跳转。按 Ctrl+S 保存。")
 			return
 		if edge.fn_id == RelGraph.VIEW_KIND:
 			var chosen = target.get_selected_metadata()
@@ -592,7 +592,7 @@ func _open_flow() -> void:
 			if FlowTarget.kind(next) == "content" and edge.get("decl", {}).get("contentMapContext") == "paired":
 				var key := ScreenLayout.paired_output_map(ScreenLayout.modules(source), edge.shown_rows[edge.index], edge.decl)
 				if References.resolve_map(source, key).status != "ok":
-					notice.text = "请先在屏幕布局为该模块选择配对地图。"
+					notice.text = "请先在游戏界面编辑器里为这个模块选择关联地图。"
 					return
 			var changed := RelGraph.change_view_target(source, edge, next)
 			if changed.status != "ok":
@@ -644,7 +644,7 @@ func _open_flow() -> void:
 			return
 		var item: Dictionary = state.index.nodes[key]
 		if item.fn_id == RelGraph.PROJECT_KIND:
-			notice.text = "请选择正式入口或规则槽，再应用关系。"
+			notice.text = "请先选择游戏启动入口或要修改的项目规则。"
 			return
 		pop.hide()
 		if item.fn_id == RelGraph.VIEW_KIND:
@@ -686,7 +686,7 @@ func open_item(kind: String, cid: String, context := "", field := "", draft := {
 		"before": {} if creating else data.duplicate(true)}
 	var title := "复制草稿" if not draft.is_empty() else ("新建内容" if creating else "编辑内容")
 	var shell: Dictionary = app._popup_body(title + " · " + str(fn.get("name", kind)),
-		"保存写入内容文件。配对地图决定实例、端口和图层等引用的候选。", true)
+		"要引用地图里的实例、连接点或图层，请先选择地图。编辑完成后点「保存」。", true)
 	var pop: PopupPanel = shell.pop
 	FrameDialog.keep_on_focus_loss(pop)
 	var body: VBoxContainer = shell.body
@@ -710,7 +710,7 @@ func open_item(kind: String, cid: String, context := "", field := "", draft := {
 	body.add_child(Kit.field_row("内容 ID", id_edit, 92))
 	var fields = data.get("fields", {})
 	if not fields is Dictionary:
-		notice.text = "此内容的 fields 不是对象，已保留原数据。"
+		notice.text = "无法读取这份内容的参数，原文件已保留。请让游戏开发者检查 fields 字段。"
 		body.add_child(Kit.button("返回内容库", func():
 			pop.hide()
 			open.call_deferred(), "ghost"))
@@ -751,7 +751,7 @@ func open_item(kind: String, cid: String, context := "", field := "", draft := {
 		render.call()
 		return true)
 	if map_selector.item_count > 1:
-		body.add_child(Kit.field_row("本图候选", map_selector, 92))
+		body.add_child(Kit.field_row("从哪张地图选目标", map_selector, 92))
 	else:
 		map_selector.free()
 	body.add_child(scroll)
@@ -779,7 +779,7 @@ func open_item(kind: String, cid: String, context := "", field := "", draft := {
 			if not guard.call():
 				return false
 			if not published:
-				notice.text = "清单尚未保存，内容文件未写入。"
+				notice.text = "编辑器配置还没保存，本次没有保存内容。请重试。"
 				return false
 		var save_id := str(state.id)
 		if state.new:
@@ -871,7 +871,7 @@ func _build_field(form: VBoxContainer, fd: Dictionary, siblings: Array, values: 
 		return true
 	var use := func(v) -> bool:
 		if pair.call()[0] != map_key:
-			notice.text = "配对地图已变化，请重新选择引用值。"
+			notice.text = "关联地图已更改。请重新选择目标。"
 			return false
 		set_value.call(v)
 		if Refs.scopes_other_fields(fd.id, siblings):

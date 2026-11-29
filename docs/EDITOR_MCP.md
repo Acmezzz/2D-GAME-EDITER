@@ -22,7 +22,7 @@ codex mcp add bird-editor --url http://127.0.0.1:47821/mcp
 
 先调用 describe_project 确认当前工程、游戏声明和 ID。create 建草稿，逐批 apply_changes 或 generate_map；用 query_content 和 validate 检查候选状态，用 capture_editor 或 render_preview 看画面。publish 的 previewOnly 给出目标和基线，确认后用原 revision 正式提交。各种操作都作用于选中的游戏工程，切换工程时草稿不会跟到另一工程。
 
-人工复核时，从关卡空画布或顶栏「地图 ▾」进入「查看 MCP 草稿…」，选择草稿和地图。弹窗标明当前预览版本；AI 继续修改后可点「刷新草稿」。预览不切图、不写入正式文件。发布后，在「地图 ▾」选正式地图继续编辑。
+人工复核时，从地图空画布或顶栏「地图 ▾」进入「核对草稿…」，选择草稿和地图。弹窗标明当前预览版本；AI 继续修改后可点「刷新草稿」。预览不切图、不写入正式文件。保存改动后，在「地图 ▾」选相应地图继续编辑。
 
 | 工具 | 参数和行为 |
 | --- | --- |

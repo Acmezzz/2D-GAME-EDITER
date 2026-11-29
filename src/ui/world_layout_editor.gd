@@ -31,7 +31,7 @@ static func open(app) -> void:
 		app._set_status("世界布局格式无效，未改动清单")
 		return
 	var shell: Dictionary = app._popup_body("项目世界布局",
-		"选择地图添加分块，拖动分块或输入像素坐标。滚轮缩放，中键平移。", true)
+		"点「添加到世界」选择地图，再拖动地图安排位置。也可直接填坐标（像素）。", true)
 	var ui := new()
 	ui._app = app
 	ui._pop = shell.pop
@@ -93,7 +93,7 @@ func _build() -> void:
 	var actions := Kit.popup_buttons(_save, func(): _pop.hide(), "保存世界布局")
 	if Preview.supports(_source, CAPABILITY):
 		FrameDialog.keep_on_focus_loss(_pop)
-		var preview := Kit.button("游戏实景预览…", _open_preview, "ghost")
+		var preview := Kit.button("预览世界的游戏画面…", _open_preview, "ghost")
 		actions.add_child(preview)
 		actions.move_child(preview, 0)
 	add_child(actions)
@@ -116,9 +116,9 @@ func _refresh_list() -> void:
 			if (a in drawings) == (b in drawings) else a not in drawings)
 	_options.clear()
 	for code in keys:
-		var title := "%s · %s" % [_names.get(code, "地图缺失或重码"), code]
+		var title := "%s · %s" % [_names.get(code, "找不到地图或地图 ID 重复"), code]
 		if code in drawings:
-			title = "图组绘制 · " + title
+			title = "图组画布 · " + title
 		_options.add_item(("● " if _draft.chunks.has(code) else "") + title)
 		_options.set_item_metadata(_options.item_count - 1, code)
 	_surface.names = _names
@@ -189,7 +189,7 @@ func _replace_legacy_mode() -> void:
 		return
 	_draft.chunks[_selected].erase("generatedMode")
 	_replace_legacy.hide()
-	_notice.text = "保存后游戏将使用整张作者地图覆盖此分块。原地图和生成基线不变。"
+	_notice.text = "保存后游戏将使用整张作者地图覆盖此分块。原地图和生成结果都不会被改写。"
 
 func _open_selected() -> void:
 	if _saving:
@@ -242,8 +242,8 @@ func _open_preview() -> void:
 	if _draft.chunks.is_empty():
 		_notice.text = "请先添加至少一张地图。"
 		return
-	FrameDialog.open(_app, CAPABILITY, {"title": "世界游戏实景预览", "button": "渲染世界",
-		"hint": "按当前的世界布局取景，由游戏选择并绘制分块。无需先保存布局或当前关卡。",
+	FrameDialog.open(_app, CAPABILITY, {"title": "世界的游戏画面", "button": "渲染世界",
+		"hint": "查看当前世界布局在游戏中是什么样子。可以先预览，再决定是否保存布局或地图。",
 		"prefix": "WorldGamePreview", "default_label": "布局画布大小",
 		"initial": "缩放和中心来自世界布局画布，切换画幅改变可见范围。"}, _capture_preview, _is_open)
 

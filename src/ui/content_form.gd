@@ -114,20 +114,20 @@ func _build_form_block(quick: VBoxContainer) -> Control:
 	var title := Kit.text_label("%s 内容" % fn_label, Th.TEXT, Th.FS_SMALL)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	var reload_btn := Kit.button("重读内容", host.reload_content_form, "ghost")
-	reload_btn.tooltip_text = "放弃此表单尚未写入的值，重读当前内容"
+	var reload_btn := Kit.button("重新载入内容", host.reload_content_form, "ghost")
+	reload_btn.tooltip_text = "放弃表单中还没保存的输入，重新载入这份内容。"
 	head.add_child(reload_btn)
 	box.add_child(head)
 	# 码漂移：内容文件的 "function" 键与当前功能执行码不一致（清单改码后旧文件仍带旧码）。
 	# 只提示不阻断——写盘时会以当前码重写，用户改一次值即自愈。
 	var drift := _function_code_drift(data, fn_id)
 	if drift != "":
-		box.add_child(Kit.text_label("⚠ 内容记录的功能码 %s 与清单当前码 %s 不一致（改动任一字段即按当前码重写）"
+		box.add_child(Kit.text_label("⚠ 内容使用的功能 ID（%s）与项目配置（%s）不同。编辑任一项会改用项目配置中的 ID。"
 			% [drift, FunctionDecls.fn_code(manifest, fn_id)], Th.WARN, Th.FS_META))
 	# 损坏内容：拒绝静默覆盖，给显式修复入口（C04）。修复前表单只读。
 	if str(cres.status) == "invalid":
-		box.add_child(Kit.text_label("⚠ 内容文件损坏，已拒绝写入：%s" % str(cres.error), Th.ERR, Th.FS_META))
-		var fix := Kit.button("重建为空白内容（会覆盖坏文件）", func():
+		box.add_child(Kit.text_label("⚠ 内容文件无法读取。为保留原文件，编辑器没有写入：%s" % str(cres.error), Th.ERR, Th.FS_META))
+		var fix := Kit.button("清空并重建内容（会覆盖原文件）", func():
 			var blank := _blank_content(fn_id, content_id)
 			if ContentStore.write(manifest, fn_id, content_id, blank, true):
 				app._set_status(" 内容已重建：" + content_id)
@@ -149,7 +149,7 @@ func _build_form_block(quick: VBoxContainer) -> Control:
 		"project_scope": project_scope}
 	var name_edit := LineEdit.new()
 	name_edit.text = cname if cname != "" else fn_id
-	name_edit.placeholder_text = "显示名（空则用功能 id）"
+	name_edit.placeholder_text = "内容名称（留空时使用功能 ID）"
 	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var saved_name := {"text": name_edit.text, "value": str(data.get("name", "")), "bound": content_id != ""}
 	var push_name := func() -> bool:
@@ -192,7 +192,7 @@ func _build_form_block(quick: VBoxContainer) -> Control:
 
 	var fields := FunctionDecls.function_fields(manifest, fn_id)
 	if fields.is_empty():
-		box.add_child(Kit.hint_label("这个功能没有声明可填字段；填个名字即可。", RIGHT_W - 40))
+		box.add_child(Kit.hint_label("这个功能没有需要填写的参数。给内容起个名字即可。", RIGHT_W - 40))
 	var cur: Dictionary = data.get("fields", {}) if data.get("fields", {}) is Dictionary else {}
 	var quick_count := 0
 	for fd in fields:
@@ -223,7 +223,7 @@ func _build_form_block(quick: VBoxContainer) -> Control:
 			cond_fds.append(fd2)
 			box.add_child(_build_field_row(i, fn_id, fd2, cur, fields + cfields, target))
 	if content_id == "":
-		box.add_child(Kit.hint_label("首次修改任意字段即创建内容条目。", RIGHT_W - 40))
+		box.add_child(Kit.hint_label("填入名称或参数后，编辑器会创建一份内容。", RIGHT_W - 40))
 	var undeclared := _undeclared_block(fields, cond_fds, cur)
 	if undeclared != null:
 		box.add_child(undeclared)
@@ -250,7 +250,7 @@ func _undeclared_block(fields: Array, cond_fields: Array, cur: Dictionary) -> Co
 	extra.sort()
 	var box := Kit.vbox(4)
 	box.add_child(Kit.hint_label(
-		"⚠ %d 个字段未在清单中声明（只读保留，不参与编辑）：" % extra.size(), RIGHT_W - 40))
+		"⚠ 原内容里有 %d 个字段不在当前项目配置中，仍会保留：" % extra.size(), RIGHT_W - 40))
 	for k in extra:
 		var v = cur[k]
 		var txt := str(v) if (v is String or v is StringName) else JSON.stringify(v)
@@ -258,13 +258,13 @@ func _undeclared_block(fields: Array, cond_fields: Array, cur: Dictionary) -> Co
 		row.text = "%s = %s" % [str(k), txt]
 		row.editable = false
 		row.add_theme_font_size_override("font_size", Th.FS_META)
-		row.tooltip_text = "字段码不在清单声明里（声明被删/换码）。补回声明（code 须一致）即可恢复编辑。"
+		row.tooltip_text = "如需编辑这些字段，请让游戏开发者在项目配置中恢复原字段 ID。"
 		box.add_child(row)
 	return box
 
 ## 单个声明字段：交给 field_widgets 按 kind（input / choice）建控件。
 ## 内容文件里的键一律是字段码（ensure_codes 保证声明都有码，无回退）。
-## E1：同图实例引用额外给「画布选…」——临时切回画布点目标，确认才写值
+## E1：同图实例引用额外给「在地图上选…」——临时切回画布点目标，确认才写值
 ## （取消时原值/焦点都不动，控件也不重建）。
 func _build_field_row(i: int, fn_id: String, fd: Dictionary, cur: Dictionary, siblings: Array, target: Dictionary) -> Control:
 	var fid := str(fd.get("id", ""))
@@ -315,11 +315,11 @@ func _build_field_row(i: int, fn_id: String, fd: Dictionary, cur: Dictionary, si
 		field_row.tooltip_text = tip
 	var pickable := FieldWidgets.wants_canvas_pick(fd) and (not bool(target.project_scope) or tk != "")
 	if pickable and not FieldWidgets.ordered_frame_pick(fd) and not bool(fd.get("multiple", false)) and can_pick_on_canvas(tk):
-		var pick := Kit.button("画布选…", func():
+		var pick := Kit.button("在地图上选…", func():
 			_pick_entity_for(fd, apply), "ghost")
-		pick.tooltip_text = "临时切到画布点一个实例；确认才写入，取消不改当前值" \
+		pick.tooltip_text = "在地图上点击目标实体，再点「确认」。按 Esc 取消。" \
 			if not FieldWidgets.wants_cell_pick(fd) else \
-			"临时切到画布点格图里的一格（按多边形命中）；确认才写入，取消不改当前值"
+			"点击格图中要用的格子，再点「确认」。按 Esc 取消。"
 		pick.add_theme_font_size_override("font_size", Th.FS_META)
 		field_row.add_child(pick)
 	if FieldWidgets.wants_frame_pick(fd) and FieldWidgets.frame_value_available(fd, built):
@@ -381,7 +381,7 @@ func reference_context_selector(current: String, on_change: Callable) -> OptionB
 	var select := OptionButton.new()
 	select.name = "ReferenceContextMap"
 	select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	select.tooltip_text = "只用来选择本图引用。已声明的配对地图优先，不会保存此选择。"
+	select.tooltip_text = "临时决定从哪张地图选目标，不会随内容保存。字段已设置关联地图时，仍以关联地图为准。"
 	select.add_item("不指定")
 	select.set_item_metadata(0, "")
 	for option in reference_options({"source": "map"}):
@@ -413,7 +413,7 @@ func project_reference_options(decl: Dictionary, context: String, snapshot := {}
 			return map.name != resolved.key).map(func(map):
 			return {"v": map.code, "t": map.name})
 		if not map_options.is_empty():
-			map_options.push_front({"v": "", "t": "内容所属地图 · " + str(resolved.key if resolved.status == "ok" else context)})
+			map_options.push_front({"v": "", "t": "这份内容使用的地图 · " + str(resolved.key if resolved.status == "ok" else context)})
 		return map_options
 	if not (source.begins_with("entity_inst:") or source.begins_with("cell:") \
 			or source.begins_with("port:") or source.begins_with("edge:") or source == "layer:"):
@@ -449,7 +449,7 @@ func _resolve_options(decl: Dictionary, project_scope := false, saved_only := fa
 			return not local or map.name != app.canvas.cur_map_name).map(func(map):
 			return {"v": map.code, "t": map.name})
 		if local and not options.is_empty():
-			options.push_front({"v": "", "t": "当前地图（工作副本）"})
+			options.push_front({"v": "", "t": "当前地图（含未保存的改动）"})
 		return options
 	if src == "editor:flow-target":
 		var working_map := {}
@@ -646,7 +646,7 @@ func _content_write(fn_id: String, cid: String, data: Dictionary, base_digest: S
 ## 写前发现磁盘内容被外部改过（F1/P04）：不覆盖、不改画布，只提示去重开。
 ## 内容文件每次保存都有 .history 备份，但外部改动是别人的工作，静默吞掉比报错更糟。
 func _content_conflict(cid: String) -> void:
-	app._set_status(" 内容 %s 已被外部修改，本次未写入：点击「重读内容」后再改" % cid)
+	app._set_status(" 内容 %s 已被外部修改，本次未写入：点击「重新载入内容」后再改" % cid)
 
 ## 字段改动：写内容文件。content 为空时生成 ID 并暂存（A2 staged）。
 ## 约定：字段值落在 content/<kind>/<id>.json，属「内容资产」而非地图快照——
@@ -788,7 +788,7 @@ func _ensure_content(i: int) -> String:
 	data["name"] = nm
 	# 暂存：只在内存登记，等正式提交再写（staged）
 	_staged_put(fn_id, new_id, {"data": data, "doc": app._map_file_ctrl.document_key()})
-	app._set_status(" 新内容 %s 已暂存：Ctrl+S 或试玩时落盘" % new_id)
+	app._set_status(" 已新建内容 %s。按 Ctrl+S 保存，或在试玩前一起保存。" % new_id)
 	fns = fns.duplicate(true)
 	(fns[i] as Dictionary)["content"] = new_id
 	(fns[i] as Dictionary)["name"] = nm
@@ -944,14 +944,14 @@ func stage_clone(fn_id: String, cid: String, data: Dictionary) -> void:
 func _ensure_failed() -> void:
 	var cur := _current_spr()
 	if cur == null:
-		app._set_status(" 内容写入失败：当前没有选中实例")
+		app._set_status(" 无法保存内容：请先选择地图上的实体。")
 	elif cur.code == "":
-		app._set_status("  内容写入失败：这个实例还没有身份码（重新放置一次再试）")
+		app._set_status("  内容写入失败：这个实例没有 ID。请重新摆放后再试。")
 	else:
 		app._set_status("  内容写入失败：检查 content 目录是否存在且可写")
 	if _r_badge != null:
 		_r_badge.visible = true
-		Kit.set_badge(_r_badge, "写盘失败", Th.ERR)
+		Kit.set_badge(_r_badge, "保存失败", Th.ERR)
 
 ## 只刷左列/预览，不重建右栏——表单重建会丢输入焦点，改一个字段就跳走无法连续输入。
 ## 名字进左列标签，改名后必须重建行；只改字段值时行内容没变，走 _refresh_value_only。
@@ -985,7 +985,7 @@ func _open_lib(i: int) -> void:
 	var target := {"entity": _current_spr(), "binding": f, "doc": app._map_file_ctrl.document_key(), "scope": _content_scope_guard()}
 	var fn_label := str(FunctionDecls.function_name(manifest, fn_id))
 	var shell: Dictionary = app._popup_body("选择已有%s内容" % fn_label,
-		"选中即复制进当前实例，生成新 ID。改显示名不改 ID；删除前先查引用。")
+		"先选择一份内容，再决定是否共用。复制后可单独编辑；共用时，其他使用这份内容的实例也会看到改动。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
 	var ids := ContentStore.list_ids(manifest, fn_id)
@@ -996,8 +996,8 @@ func _open_lib(i: int) -> void:
 		if str(st_l.get("fn_id", "")) == fn_id and not ids.has(sid):
 			ids.append(sid)
 	if ids.is_empty():
-		body.add_child(Kit.empty_state("◌", "这个功能还没有已有内容",
-			"先在别的实例里填一条，或直接在新实例里新建"))
+		body.add_child(Kit.empty_state("◌", "还没有可用的内容",
+			"可关闭这个窗口，直接在当前功能的节点里填写内容。"))
 		body.add_child(Kit.popup_buttons(func(): pop.hide(), func(): pop.hide(), "关闭", "取消"))
 		app._open_popup(pop)
 		return
@@ -1055,7 +1055,7 @@ func _open_lib(i: int) -> void:
 					(r as Dictionary)["name"] = nm
 			refill.call()
 	var rename_btn := Kit.button("改显示名", on_rename, "ghost")
-	rename_btn.tooltip_text = "只改显示名；内容 ID 不变，已有引用照常解析"
+	rename_btn.tooltip_text = "只改显示名；内容 ID 不变，已经在使用这份内容的地方不会受影响"
 	rename_row.add_child(rename_btn)
 	# —— 删除（E3）：先跑 C3 引用检查；仍被引用或有未扫描文件时停在报告 ——
 	var on_del := func():
@@ -1075,8 +1075,8 @@ func _open_lib(i: int) -> void:
 	del_btn.tooltip_text = "删除这条内容前先查实例与内容间引用；被引用时不会删"
 	rename_row.add_child(del_btn)
 	# C2：共享改绑——本实例改绑到选中的已有内容（沿用同一 ID），前显示受影响实例
-	var share_btn := Kit.button("共享改绑…", func(): _share_rebind(i, fn_id, picked.call()), "ghost")
-	share_btn.tooltip_text = "本实例直接引用选中内容，沿用同一 ID"
+	var share_btn := Kit.button("共用原内容…", func(): _share_rebind(i, fn_id, picked.call()), "ghost")
+	share_btn.tooltip_text = "让当前实例和其他实例使用同一份内容。"
 	rename_row.add_child(share_btn)
 	body.add_child(rename_row)
 
@@ -1105,7 +1105,7 @@ func _open_lib(i: int) -> void:
 			return
 		pop.hide()
 		_duplicate_from_lib(fn_id, cid, name_edit.text, i)
-	body.add_child(Kit.popup_buttons(on_ok, func(): pop.hide(), "复用", "取消"))
+	body.add_child(Kit.popup_buttons(on_ok, func(): pop.hide(), "复制为独立内容", "取消"))
 	app._open_popup(pop)
 
 func _content_scope_guard() -> Callable:
@@ -1149,10 +1149,10 @@ func _share_rebind(i: int, fn_id: String, cid: String) -> void:
 	if i < 0 or i >= rows.size() or not rows[i] is Dictionary or rows[i].get("content") == cid:
 		return
 	var target := {"entity": _current_spr(), "binding": rows[i], "doc": app._map_file_ctrl.document_key(), "scope": _content_scope_guard()}
-	var shell: Dictionary = app._popup_body("共享已有内容", "改绑后共用同一内容 ID。编辑这份内容时，所有引用它的实例都会读到改动。")
+	var shell: Dictionary = app._popup_body("共享已有内容", "确定后，当前实例会共用这份内容。以后编辑它，所有使用它的实例都会受到影响。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
-	body.add_child(Kit.hint_label("目标内容：" + cid + "（沿用此 ID，不再复制）", RIGHT_W - 40))
+	body.add_child(Kit.hint_label("共用的内容：" + cid + "（使用原内容 ID）", RIGHT_W - 40))
 	# 确认 → 改绑：只改 bindings 的 content 键（地图改动，走 _write_fns 进撤销栈）
 	var go := func():
 		if not _form_binding_matches(i, target) or not commit() or not _form_binding_matches(i, target):
@@ -1167,16 +1167,16 @@ func _share_rebind(i: int, fn_id: String, cid: String) -> void:
 		(fns2[i] as Dictionary)["content"] = cid
 		_write_fns(_current_spr(), fns2)
 		_rebuild_right()
-		app._set_status(" 已改绑到共享内容 " + cid)
+		app._set_status(" 已改为共用内容 " + cid)
 		pop.hide()
-	body.add_child(Kit.popup_buttons(go, func(): pop.hide(), "改绑", "取消"))
+	body.add_child(Kit.popup_buttons(go, func(): pop.hide(), "共用这份内容", "取消"))
 	app._open_popup(pop)
 
 ## R14：删除前的全部入边检查（活体绑定 / 暂存 / 草稿 / 内容间引用 / 范围完整性）。
 ## 返回 "" = 可以删；非空 = 中止原因（可直接给状态栏）。
 func _delete_blocked_reason(fn_id: String, cid: String) -> String:
 	if manifest.get("startup", {}).get("target", {}) == {"function": fn_id, "content": cid}:
-		return " 删除中止：此内容是正式启动入口。请先更换或清除入口。"
+		return " 无法删除：游戏启动入口正在使用这份内容。请到「检查与试玩 → 设置游戏启动入口」更换或清除它。"
 	# R14：暂存内容的引用字段也指得到它（未落盘的入边）。
 	var staged_refs: Array = []
 	for row2 in staged_rows_for_current_doc():
@@ -1195,7 +1195,7 @@ func _delete_blocked_reason(fn_id: String, cid: String) -> String:
 	var project_slots: Array = edges.get("project_slots", [])
 	if not project_slots.is_empty():
 		var rule: Dictionary = project_slots[0]
-		var source := "图组事件层" if rule.has("layer") else "项目规则"
+		var source := "图组" if rule.has("layer") else "项目规则"
 		return " 删除中止：%s「%s」仍引用它。请先更换或清除该规则。" % [source, rule.name]
 	var by_map: Dictionary = edges.get("instances", {})
 	if not by_map.is_empty():
@@ -1206,7 +1206,7 @@ func _delete_blocked_reason(fn_id: String, cid: String) -> String:
 			total += codes.size()
 			lines.append("%s × %d（%s）" % [str(mn), codes.size(),
 				", ".join(PackedStringArray(codes.slice(0, 4)))])
-		return " 删除中止：%s 仍被 %d 个实例引用——%s。请先改接或清除引用。" % [
+		return " 删除中止：%s 仍有 %d 个实例在使用（%s）。请先为这些实例选择其他内容，或移除对这份内容的引用。" % [
 			cid, total, "；".join(lines)]
 	# ② 其它内容文件的引用型字段指向它（内容 → 内容的入边）：删了那些引用就悬空
 	var inbound: Array = edges.get("contents", [])
@@ -1220,11 +1220,11 @@ func _delete_blocked_reason(fn_id: String, cid: String) -> String:
 	var view_targets: Array = edges.get("views", [])
 	if not view_targets.is_empty():
 		var ref_view: Dictionary = view_targets[0]
-		return " 删除中止：参考视图「%s」仍引用它（%s）。请先改接或清除目标。" % [
+		return " 删除中止：参考视图「%s」仍引用它（%s）。请先更换或清除目标。" % [
 			ref_view.view, ref_view.path]
 	# R14：暂存内容（未落盘）的引用字段指向它也算入边——删了那些引用就悬空。
 	if not staged_refs.is_empty():
-		return " 删除中止：另有 %d 条暂存内容引用它（%s）。先清掉那些字段或落盘后再试" % [
+		return " 删除中止：另有 %d 条暂存内容引用它（%s）。请先清除这些引用，或保存改动后再试。" % [
 			staged_refs.size(), ", ".join(PackedStringArray(staged_refs.slice(0, 5)))]
 	# R14：草稿（未落盘工作副本）的入边——快照绑定/待提交载荷引用它，恢复草稿会带回悬空引用。
 	var draft_refs: Array = edges.get("drafts", [])
@@ -1266,7 +1266,7 @@ func _duplicate_from_lib(fn_id: String, old_id: String, new_name: String, bind_i
 	var cand := _content_id_for(spr, fn_id)
 	var new_id := ContentId.unique(manifest, fn_id, cand)
 	if new_id == "":
-		app._set_status(" 新内容 ID 生成失败（缺分层身份码或撞码重试耗尽）")
+		app._set_status(" 无法为新内容分配 ID。请确认地图和实例都有 ID，再重试。")
 		return
 	var nm := new_name.strip_edges()
 	if nm == "":

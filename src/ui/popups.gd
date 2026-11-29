@@ -81,15 +81,15 @@ func _popup_body(title: String, subtitle := "") -> Dictionary:
 ## 快捷键速查共 8 行（撤销 / 剪贴板 / 编辑 / 框选 / 文件 / 返回 / 视图 / 速查）。
 ## 数字键与工具键已全部删除——它们从未是用户设计的一部分，是历史实现遗留。
 func _open_shortcut_help() -> void:
-	var shell: Dictionary = app._popup_body("快捷键速查", "只剩必要的键盘入口；其余全部交给鼠标与层下拉")
+	var shell: Dictionary = app._popup_body("快捷键速查", "常用操作可以用鼠标完成，也可以使用下面的快捷键。")
 	var pop: PopupPanel = shell.pop
 	var rows := [
 		["撤销", "Ctrl+Z 撤销 · Ctrl+Y / Ctrl+Shift+Z 重做"],
 		["剪贴板", "Ctrl+C 复制 · Ctrl+V 粘贴 · Ctrl+X 剪切 · Ctrl+D 原位复制"],
-		["编辑", "Del 删除选中 · F 水平翻转 · R 旋转90° · [ ] 缩放步进 · 方向键 微调 1 格（Shift = 4 格）"],
+		["编辑", "Del 删除所选 · F 翻转实体 · X 翻转瓦片笔刷 · R 旋转 90° · [ / ] 缩小或放大 · 方向键移动 1 格（按住 Shift 移动 4 格）"],
 		["框选", "点状态栏「框选」开关后左键拖动框选；选中后可直接整组拖动"],
 		["文件", "Ctrl+S 保存 · Ctrl+N 新建地图 · Ctrl+O 浏览项目地图"],
-		["返回", "Esc 回到关卡视图 / 取消区域粘贴预览"],
+		["返回", "Esc 返回地图 / 取消粘贴预览"],
 		["视图", "滚轮 缩放 · 中键/空格拖拽 平移 · Home 适应窗口 · = / - 缩放"],
 		["速查", "? 本速查"],
 	]
