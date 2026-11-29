@@ -287,7 +287,7 @@ func map_of(batch: Dictionary, code: String) -> Dictionary:
 	var name_: String = resolved.key
 	var seen := Recovery.observe(Maps.path_for(app.manifest, name_))
 	var decoded := Maps.decode_text(seen.get("text", ""), name_, app.manifest)
-	if not decoded.ok:
+	if not decoded.ok or decoded.data.meta.get("code", "") != code:
 		return {}
 	return {"name": name_, "original": name_, "baseline": seen.digest, "data": decoded.data}
 

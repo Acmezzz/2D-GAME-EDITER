@@ -134,7 +134,9 @@ func invoke(name: String, args: Dictionary) -> Dictionary:
 		return await media.capture(args, {})
 	if app.manifest.is_empty() or app.manifest.has("_error"):
 		return {"error": "请先在编辑器中打开游戏工程。"}
-	if name in ["apply_changes", "generate_map", "query_content", "validate", "publish"]:
+	if name == "query_content" and args.kind not in ["live_map", "content", "contents", "timeline", "views", "world"]:
+		Maps.refresh_read_cache()
+	elif name in ["apply_changes", "generate_map", "validate", "publish"]:
 		Maps.invalidate_read_cache()
 	if name == "manage_draft":
 		return drafts.manage(args)

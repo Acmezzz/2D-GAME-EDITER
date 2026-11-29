@@ -646,16 +646,15 @@ func edge_between(a: Vector2i, b: Vector2i) -> PackedVector2Array:
 	return PackedVector2Array()
 
 ## 两格之间经过的格序列（E13：快速拖动时鼠标事件会跳格，涂/擦要补上中间格）。
-## 像素线段按 1/4 格采样再 pick_cell——投影无关（正交/等距/六边都按真实轮廓命中），
-## 去重后保持先后顺序，首尾含 a/b。
+## 按格空间距离决定采样密度，沿原像素线拾取；扁格和斜基的窄方向也能补格。
 func cells_between(a: Vector2i, b: Vector2i) -> Array:
 	var out: Array = [a]
 	if a == b:
 		return out
 	var pa := cell_center_px(a)
 	var pb := cell_center_px(b)
-	var dist := pa.distance_to(pb)
-	var steps := maxi(1, ceili(dist / maxf(cell_max() * 0.25, 1.0)))
+	var delta := (pb - pa) / (Vector2(tile) * Vector2(1.0, 0.75)) if is_hex_geom() else to_grid(pb - pa)
+	var steps := maxi(1, ceili(delta.length() * 4.0))
 	var seen := {a: true}
 	var last := a
 	for i in range(1, steps + 1):

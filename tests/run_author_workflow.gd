@@ -1017,6 +1017,28 @@ func run():
 	app._set_mode("content", "SW01")
 	press(ce.root, "画布选…")
 	check(app.canvas.pick_mode_accept == "port" and app.canvas.pick_mode_active, "opened port picking from instance form")
+	var pick_camera := board_canvas.cam_pos
+	var pick_value := board_canvas.pick_mode_code
+	var pick_viewport := board_canvas.get_viewport()
+	var middle := InputEventMouseButton.new()
+	middle.button_index = MOUSE_BUTTON_MIDDLE
+	middle.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	middle.pressed = true
+	middle.position = pick_viewport.get_visible_rect().get_center()
+	pick_viewport.push_input(middle, true)
+	var pan := InputEventMouseMotion.new()
+	pan.button_mask = MOUSE_BUTTON_MASK_MIDDLE
+	pan.relative = Vector2(32, 24)
+	pan.position = middle.position + pan.relative
+	pick_viewport.push_input(pan, true)
+	middle.pressed = false
+	middle.button_mask = 0
+	middle.position = pan.position
+	pick_viewport.push_input(middle, true)
+	check(board_canvas.cam_pos.is_equal_approx(pick_camera - pan.relative / board_canvas.zoom)
+		and board_canvas.pick_mode_active and board_canvas.pick_mode_code == pick_value
+		and board_canvas.gesture == EditorCanvas.Gesture.NONE,
+		"middle drag pans the real viewport without confirming or cancelling reference picking")
 	var markers: Array = app.canvas.port_markers(["door"])
 	check(markers.size() == 1, "only the declared matching port is available")
 	if not markers.is_empty():

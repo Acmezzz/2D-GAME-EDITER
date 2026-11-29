@@ -27,6 +27,7 @@ var _tiles_cache := {}
 var _tiles_rev := {}   # 层栈下标 -> 缓存对应的 tile_rev
 var _entity_order_key := []
 var _entity_order: Array = []
+var _outlines := Node2D.new()
 
 func _init(h) -> void:
 	self.host = h
@@ -34,27 +35,35 @@ func _init(h) -> void:
 	# 缩放/平移后地图不能画出控件边界（曾盖到左列）——同关卡画布的裁剪语义
 	clip_contents = true
 	tooltip_text = "只读预览 · 滚轮缩放 · 中键拖动 · 点击实例选中"
+	add_child(_outlines)
+	_outlines.draw.connect(_draw_outlines)
+	resized.connect(_outlines.queue_redraw)
 
 ## 宿主刷新入口：任何数据变化后调它重绘。
 func refresh() -> void:
 	queue_redraw()
+	_outlines.queue_redraw()
 
 ## 悬停实例变更（含清空）。
 func set_hover(id: String) -> void:
+	if hover_ent == id:
+		return
 	hover_ent = id
-	queue_redraw()
+	_outlines.queue_redraw()
 
 ## 指向预览：高亮引用字段选中的实例（含清空）。
 func set_highlight(id: String) -> void:
+	if highlight_ent == id:
+		return
 	highlight_ent = id
-	queue_redraw()
+	_outlines.queue_redraw()
 
 ## 切图/缩放复位：zoom 归 1（整图塞进控件）、pan 归零。
 func reset_view() -> void:
 	_zoom = 1.0
 	_pan = Vector2.ZERO
 	_panning = false
-	queue_redraw()
+	refresh()
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
@@ -92,7 +101,6 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_MOUSE_ENTER:
 		_update_hover(get_local_mouse_position())
 
-## 更新悬停实体并重绘（悬停框是最上层信息，每次移动都请求重绘）。
 func _update_hover(pos: Vector2) -> void:
 	set_hover(_hit_at(pos))
 
@@ -235,18 +243,24 @@ func _draw_map() -> void:
 		var groups: Array = by_layer.get(lid, [[], []])
 		for row: Dictionary in groups[0]:
 			_draw_entity(row, origin, s)
-		_draw_tiles(li, lid, gs_lines, origin, s, mw, mh)
+		_draw_tiles(li, lid, origin, s, mw, mh)
 		for row: Dictionary in groups[1]:
 			_draw_entity(row, origin, s)
 	_draw_collision(gs_lines, origin, s, mw, mh)
-	for row: Dictionary in rows:
+
+func _draw_outlines() -> void:
+	var s := _scale()
+	if s <= 0.0:
+		return
+	var origin := _origin(s)
+	for row: Dictionary in _ordered_entities():
 		var code := str(row.code)
 		if code == "":
 			continue
 		if code == str(host._selected_ent) or code == hover_ent or code == highlight_ent:
 			var rect := _entity_rect(row.node, origin, s)
 			var color := Th.WARN if code == str(host._selected_ent) else HOVER_COL
-			draw_rect(rect.grow(3.0), color, false, 2.0)
+			_outlines.draw_rect(rect.grow(3.0), color, false, 2.0)
 
 func _ordered_entities() -> Array:
 	var cvs = host.app.canvas
@@ -319,9 +333,9 @@ func _draw_collision(gs: GridSpace, origin: Vector2, scale_px: float, mw: int, m
 		draw_colored_polygon(pts, colors[type][0])
 		draw_polyline(pts + PackedVector2Array([pts[0]]), colors[type][1], 1.0)
 
-func _draw_tiles(li: int, lid: String, gs: GridSpace, origin: Vector2, s: float, mw: int, mh: int) -> void:
+func _draw_tiles(li: int, lid: String, origin: Vector2, s: float, mw: int, mh: int) -> void:
 	var cvs = host.app.canvas
-	gs = cvs.tile_grid_for_layer(li)
+	var gs: GridSpace = cvs.tile_grid_for_layer(li)
 	var xf := MapViewData.layer_transform(cvs.map_data, lid)
 	var texs: Array = cvs.atlas_texs
 	for row: Array in _tiles(li, lid):

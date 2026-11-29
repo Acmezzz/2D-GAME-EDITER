@@ -189,6 +189,24 @@ func test_thumbnail_survives_unrelated_saves_and_shares_same_file() -> void:
 	_wipe(base)
 	fixture.free()
 
+func test_mcp_map_queries_see_external_identity_changes() -> void:
+	var host := _host()
+	var work := Workbench.new(host)
+	var m := host.manifest
+	var data := _map_data("Alpha", "MAPA")
+	var path := Maps.path_for(m, "Alpha")
+	var before := Maps.MapFormat.encode(data)
+	ok(Maps.write_text(path, before), "write published map")
+	eq((await work.invoke("query_content", {"kind": "maps"})).items[0].map, "MAPA", "warm the published index")
+	data.meta.code = "MAPB"
+	var after := Maps.MapFormat.encode(data)
+	ok(before.length() == after.length() and Recovery.write_text(path, after),
+		"external writer replaces a map without touching the editor cache")
+	eq((await work.invoke("query_content", {"kind": "maps"})).items[0].map, "MAPB", "browse sees the new code")
+	ok((await work.invoke("query_content", {"kind": "map", "map": "MAPA"})).has("error"),
+		"the old code cannot address the changed map")
+	_done(host, work)
+
 func test_mcp_binding_order_default_layer_and_disabled_assets() -> void:
 	var host := _host()
 	var work := Workbench.new(host)
@@ -201,6 +219,10 @@ func test_mcp_binding_order_default_layer_and_disabled_assets() -> void:
 	var query: Dictionary = work._objects(m, work.drafts.state({}), {"kind": "bindings", "map": "MAPA", "layer": first})
 	eq(query.total, 2, "按实际落层查询")
 	eq(query.items[0].layer, first, "绑定返回实际图层")
+	var mismatch: Dictionary = work.edits._binding(data, {"op": "binding.put", "instance": "M001",
+		"bindingIndex": 0, "function": query.items[1].function}, {"name": "wrong row"})
+	ok(mismatch.has("error") and not data.objects[0].functions[0].has("name"),
+		"下标和显式功能不一致时不改任何一行")
 	var order: Dictionary = work.edits._binding(data, {"op": "binding.put", "instance": "M001", "binding": "B", "index": 0}, {})
 	eq(order.get("id"), "B", "调整绑定成功")
 	eq(data.objects[0].functions.map(func(row): return [row.bindingId, row.order]), [["B", 1], ["A", 2]], "位置等于游戏执行顺序")

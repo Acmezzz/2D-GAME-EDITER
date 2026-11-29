@@ -344,6 +344,10 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 			return {"error": "bindingIndex 越界或与绑定 ID 不一致。"}
 		at = int(existing)
 		id = bindings[at].get("bindingId", "")
+	var fn := str(op.get("function", ""))
+	var target_fn := Functions.fn_id_of(manifest, str(bindings[at].fn)) if at >= 0 else fn
+	if at >= 0 and op.has("function") and fn != target_fn:
+		return {"error": "function 与现有绑定的功能不一致。"}
 	if op.op == "binding.delete":
 		if at < 0:
 			return {"error": "请提供现有绑定 ID 或下标。"}
@@ -354,9 +358,6 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 		bindings.remove_at(at)
 		Functions.renumber_bindings(bindings)
 		return APPLIED
-	var fn := str(op.get("function", ""))
-	var code := Functions.fn_code(manifest, fn)
-	var target_fn := Functions.fn_id_of(manifest, str(bindings[at].fn)) if at >= 0 else fn
 	if data.has("trigger") and not Functions.allows_trigger(manifest, target_fn, data.trigger):
 		return {"error": "功能不支持时机码：%s" % str(data.trigger),
 			"allowed": Functions.trigger_options(manifest, target_fn).keys()}
@@ -374,6 +375,7 @@ func _binding(map: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary:
 			return {"error": "index 与 data.order 指向不同的绑定位置。"}
 		position = int(data.order) - 1
 	if inserting:
+		var code := Functions.fn_code(manifest, fn)
 		if code == "" or (not Functions.is_repeatable(manifest, fn) and bindings.any(func(item): return item.fn == code)):
 			return {"error": "功能未声明或不允许重复绑定：" + fn}
 		id = Functions.new_binding_id(bindings)

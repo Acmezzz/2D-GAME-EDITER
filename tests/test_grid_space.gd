@@ -217,6 +217,13 @@ func test_cells_between() -> void:
 	var hp: Array = h.cells_between(Vector2i(0, 0), Vector2i(4, 0))
 	eq(hp[0], Vector2i(0, 0), "六边路径首格")
 	eq(hp[hp.size() - 1], Vector2i(4, 0), "六边路径尾格")
+	var column: Array[Vector2i] = []
+	for i in range(6):
+		column.append(Vector2i(0, i))
+	var flat = GridSpaceScript.new(Vector2i(128, 4), "orthogonal")
+	eq(flat.cells_between(column.front(), column.back()), column, "扁格沿窄边拖画逐格连续")
+	var skew = GridSpaceScript.new(Vector2i(32, 32), "orthogonal", [Vector2(128, 0), Vector2(3, 4)])
+	eq(skew.cells_between(column.front(), column.back()), column, "斜基沿短轴拖画逐格连续")
 
 ## B3：双基向量斜平面——(2,3) 在 u=(32,8)、v=(0,24) 下映成 (64,88)，逆算回原点位
 func test_grid_basis_skew() -> void:

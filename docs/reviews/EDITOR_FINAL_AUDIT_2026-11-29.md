@@ -89,3 +89,15 @@
 本批登记通读：`src/app.gd`；`src/canvas/` 的 `canvas_draw`、`canvas_input`、`editor_canvas`、`entity_node`、`grid_space`、`layer_ops`、`selection_ops`、`tool_ops`、`world_region_move`；`src/core/undo_history.gd`；`src/map/` 的 `map_data_validation`、`object_geometry`；`src/content/` 的 `timeline_clock`、`function_decl`、`content_store`；`src/project/manifest.gd`；`src/mcp/` 的 `drafts`、`edits`、`media`、`workbench`。至此 `canvas/`、`mcp/`、`assets/` 和 `core/` 已全部通读。
 
 第七批验收：170/170 脚本零诊断、126 个源码脚本编译、274 项单测、24 项试点和四组图形流程通过。Windows EXE/PCK 导出、11 个 MCP 工具和 512×512 密铺地图闭环通过。日志：`dist/final-audit/canvas-release-source`、`dist/final-audit/canvas-release-package`、`dist/final-audit/canvas-release-mcp`。
+
+第八批复核选点、异构网格输入和 MCP 查询：
+
+| 确认的问题 | 处理 |
+| --- | --- |
+| 选点模式中按住中键仍无法平移；扁格或带斜基的图层快速拖画可能漏格。 | 中键拖动先于选点悬停；用格空间距离确定像素线的采样密度，沿用原有命中规则。 |
+| MCP 翻页重新解码所有地图；过期的地图码索引或带旧功能名的绑定行可能读写到错误目标。 | 地图查询用正文摘要复用解码数据，再重建身份索引；查询不涉及地图时不扫描。正式地图回读核对地图码，写入已有绑定时核对显式提供的功能。 |
+| 内容页地图预览鼠标滑过实例会重绘全部瓦片。 | 把选择和悬停轮廓单独绘制。 |
+
+性能样本：24 张地图，每张 9,216 格，三种查询的冷调用为 0.82–1.07 秒、暖调用为 0.10–0.13 秒；样本不代表所有项目。原始日志：`dist/final-audit/profile/query.log`。
+
+验收：170/170 脚本零诊断、126 个源码脚本编译、275 项单测、24 项试点和四组图形流程通过。Windows EXE/PCK 导出后运行 11 个 MCP 工具和 512×512 密铺地图闭环；导出日志未包含 `dist/` 资源。日志：`dist/final-audit/input-release-source`、`dist/final-audit/input-release-workflow`、`dist/final-audit/input-release-package`、`dist/final-audit/input-release-mcp`。

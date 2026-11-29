@@ -41,7 +41,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			cvs.queue_redraw()
 	# E1 临时选点：模式独占左键命中与悬停候选，其余手势（中键平移/滚轮缩放）照常
 	if cvs.pick_mode_active:
-		if event is InputEventMouseMotion:
+		if event is InputEventMouseMotion and cvs.gesture != cvs.Gesture.PAN:
 			var hov: String = cvs.pick_candidate_at(pos)
 			if hov != cvs.pick_mode_hover:
 				cvs.pick_mode_hover = hov

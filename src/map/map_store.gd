@@ -35,7 +35,8 @@ static func _read_cached(path: String, m: Dictionary, manifest_hash: int) -> Dic
 		return hit.get("data", {})
 	var result := read_path(path, m)
 	if result.ok:
-		_cache[path] = {"mtime": mt, "size": sz, "manifest_hash": manifest_hash, "data": result.data}
+		_cache[path] = {"mtime": mt, "size": sz, "manifest_hash": manifest_hash,
+			"digest": result.digest, "data": result.data}
 	return result.data if result.ok else {}
 
 static func _file_size(path: String) -> int:
@@ -50,6 +51,13 @@ static func _file_size(path: String) -> int:
 ## 正式写入路径各自失效或直读。需要看到磁盘最新结构时（脚本/诊断）调用它强制重扫。
 static func invalidate_read_cache() -> void:
 	_cache.clear()
+	invalidate_code_map()
+
+## Published queries need fresh identities without decoding unchanged maps again.
+static func refresh_read_cache() -> void:
+	for path in _cache.keys():
+		if _cache[path].digest != Recovery.digest(path):
+			_cache.erase(path)
 	invalidate_code_map()
 
 ## 校验原始地图后再更新内存中的格式版本。
