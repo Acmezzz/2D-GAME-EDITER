@@ -1874,6 +1874,27 @@ func author_brush_undo(app, manifest: Dictionary) -> void:
 	canvas.end_gesture()
 	check(zone.props.has("w") and await canvas.undo() and zone.props == before,
 		"undoing a size drag restores the original instance properties")
+	var neighbor: EntityNode = canvas._tool_ops_ctrl.place_object("resize-zone", 0, to_world.call(first))
+	if neighbor == null:
+		check(false, "place a neighboring rectangle for the cut regression")
+		return
+	canvas.commit_selection(zone)
+	canvas.cut_selection()
+	check(await canvas.undo() and canvas._layer_entities(0).slice(-2).map(func(n): return n.code) == [
+		canvas._clipboard[0].code, neighbor.code], "undoing a cut restores the instance under its original neighbor")
+	var selected_code: String = canvas._clipboard[0].code
+	var neighbor_code := neighbor.code
+	await canvas.layer_set_param(0, "ySort", true)
+	zone = canvas.entity_by_code(selected_code)
+	neighbor = canvas.entity_by_code(neighbor_code)
+	zone.position = Vector2(100, 120000)
+	neighbor.position = zone.position
+	neighbor.z_policy = "above"
+	canvas._place_in_layer(neighbor, 0)
+	var local := zone.position + Vector2(4, -4)
+	var overlap := canvas.to_layer_world(0, local)
+	check(zone.contains_point(local) and neighbor.contains_point(local) and canvas._entity_hit_on(0, overlap) == neighbor,
+		"the above segment wins over y-sort even at large coordinates")
 
 func author_transformed_terrain(app, manifest: Dictionary) -> void:
 	await app._load_map_file(Maps.path_for(manifest, "platform"))
@@ -2731,6 +2752,7 @@ func author_visual_style(app, manifest: Dictionary) -> void:
 	var map_name := "material_review"
 	var map := Maps.new_map(map_name, 12, 8)
 	var lid: String = map.meta.layers[0].id
+	map.tiles[lid] = [[0, 0, "terrain", 0, 0, 0]]
 	check(Maps.write(manifest, map_name, map), "write visual style test map")
 	await app._load_map_file(Maps.path_for(manifest, map_name))
 	app._layout_ctrl._open_layer_manager()
@@ -2770,6 +2792,9 @@ func author_visual_style(app, manifest: Dictionary) -> void:
 	var readback := Maps.read(manifest, map_name)
 	check(readback.meta.layers[0].get("visualStyle") == {"id": "water", "params": {"speed": 2.0}},
 		"visual style round-trips in the published document")
+	var migration: Dictionary = app.canvas._layer_ops_ctrl.prepare_tile_layer_copy(lid, "Water copy", {}, false)
+	check(migration.has("snapshot") and migration.snapshot.meta.layers[1].get("visualStyle") == readback.meta.layers[0].visualStyle,
+		"the migration preview preserves the original tile layer material")
 
 func author_frame_picks(app, manifest: Dictionary) -> void:
 	var map := Maps.new_map("frame_pick", 10, 10, "orthogonal")

@@ -13,9 +13,7 @@ var cvs   # 宿主引用
 
 func _init(host) -> void:
 	cvs = host
-## 按实例占位矩形做命中（大资产边缘也能点中）。
-## 跨层命中：从顶层向下取第一个命中的层，层内取中心距最近者；无命中返回 null。
-## 隐藏层整层跳过（E06）：隐藏内容不能点中，否则「看不见的东西被选中/删掉」。
+## 从上往下检查可见层，返回绘制在最上面的实例。
 func _entity_hit(pos: Vector2) -> EntityNode:
 	for li in range(cvs.layer_count() - 1, -1, -1):
 		if not cvs.is_layer_visible(li):
@@ -25,45 +23,21 @@ func _entity_hit(pos: Vector2) -> EntityNode:
 			return hit
 	return null
 
-## 单层命中核心：遍历给定容器子节点（tool_ops 擦除与跨层选区共用同一规则）。
-## 层局部坐标（E02）：pos 是世界坐标，先逆变换到该层容器空间，再与实例 rect() 比。
-## 实例 rect()/position 都在层局部空间（层容器承担 offset/scale/parallax）。
-## 多个命中时取**绘制顺序最靠上**的那个（不是中心距最近）：below/YSort/above 三段
-## 依次靠上；ySort 层内按 y 越大越靠上，否则按子节点顺序（V4 P1）。
+## children 按 Below、YSort、Above 及各段子节点顺序排列。
 func _entity_hit_in(children: Array, pos: Vector2, layer_i := -1) -> EntityNode:
 	var lp: Vector2 = pos if layer_i < 0 else cvs.to_layer_local(layer_i, pos)
 	var best: EntityNode = null
-	var best_rank := -INF
 	for e in children:
 		var n := e as EntityNode
 		if n == null or n.asset == "" or not cvs.is_entity_shown(n):
 			continue
 		if not n.contains_point(lp):
 			continue
-		var rank := _draw_rank(n)
-		if rank > best_rank:
+		var parent := n.get_parent() as Node2D
+		if best == null or best.get_parent() != parent or not parent.y_sort_enabled \
+				or n.position.y >= best.position.y:
 			best = n
-			best_rank = rank
 	return best
-
-## 实例在层内的绘制先后近似值（越大越靠上）：
-## 段容器 Below < YSort < Above；ySort 开着时用 y 坐标（Godot 同层 y 越大越后画），
-## 否则用子节点顺序。只用于命中择一，不参与渲染。
-func _draw_rank(n: EntityNode) -> float:
-	var parent := n.get_parent() as Node2D
-	var bucket := 1.0
-	if parent != null:
-		match str(parent.name):
-			"Below": bucket = 0.0
-			"Above": bucket = 2.0
-			_: bucket = 1.0
-	var rank := bucket * 1000000.0
-	if parent != null and parent.y_sort_enabled:
-		# y 越大越靠上；同一 y 时子节点顺序靠后者在上
-		rank += n.position.y * 10.0 + float(n.get_index()) * 0.001
-	else:
-		rank += float(n.get_index())
-	return rank
 
 
 func _select_entity_at(pos: Vector2) -> void:
@@ -247,7 +221,8 @@ func _resize_direction(n: EntityNode) -> Vector2:
 	return Vector2(1.0 - unit.x, -1.0 if unit.y == 1.0 else 1.0 - unit.y)
 
 func resize_handle(n: EntityNode) -> Rect2:
-	if not is_instance_valid(n) or cvs.place_kind != "object" or cvs._is_grid_layer(cvs.active_layer):
+	if not is_instance_valid(n) or not cvs.is_entity_shown(n) \
+			or cvs.place_kind != "object" or cvs._is_grid_layer(cvs.active_layer):
 		return Rect2()
 	var frame := n.rect_transform()
 	if n.size_fields().is_empty() or is_zero_approx(frame.determinant()):
@@ -682,26 +657,8 @@ func cut_selection() -> void:
 	if _selection_touches_locked(sel):
 		cvs._hint("选中实例所在图层已锁定：解锁后再剪切")
 		return
-	# 复用复制逻辑生成剪贴板（它负责算中心与相对偏移）
-	if not copy_selection():
-		return
-	var pre: Dictionary = cvs._undo_history_ctrl.inst_rows(sel)
-	var via_delta := bool(pre.get("ok", false))
-	if not via_delta:
-		cvs.push_undo()
-	var n := 0
-	for s in sel:
-		if is_instance_valid(s):
-			(s.get_parent() as Node2D).remove_child(s)
-			s.free()
-			n += 1
-	if via_delta:
-		cvs._undo_history_ctrl.inst_commit(pre.get("rows", {}))
-	cvs.selected_multi.clear()
-	cvs.selected_entity = null
-	cvs._mark_ents()
-	cvs.queue_redraw()
-	cvs._hint("已剪切 %d 个实例（Ctrl+V 粘贴，Ctrl+Z 撤销）" % n)
+	if copy_selection() and delete_instances(sel):
+		cvs._hint("已剪切 %d 个实例（Ctrl+V 粘贴，Ctrl+Z 撤销）" % sel.size())
 
 
 func paste_at(pos: Vector2) -> void:
@@ -734,25 +691,8 @@ func paste_at(pos: Vector2) -> void:
 	if str(plan.get("status", "")) != "ok":
 		cvs._hint("粘贴已取消：" + ClonePlan.conflicts_text(plan.get("conflicts", [])))
 		return
-	# R12：粘贴内容改暂存——不再当场写盘，新内容随正式提交（Ctrl+S/试玩）落盘；
-	# 撤销恢复地图后绑定消失，暂存复核就地丢弃，不再留下孤儿内容文件。
-	# ent 取拥有该内容的副本实例码（R02 复核用）；行与剪贴板条目一一对应。
-	var remapped: Array = (plan.get("map_patch", {}) as Dictionary).get("objects", [])
-	var ce = null
-	if cvs.app_host != null and cvs.app_host.project_shell != null \
-			and cvs.app_host.project_shell.content_editor != null:
-		ce = cvs.app_host.project_shell.content_editor
-	for pc in (plan.get("pending_contents", []) as Array):
-		var pd: Dictionary = pc
-		var owner := ""
-		for row in remapped:
-			var rf: Dictionary = row
-			for f in (rf.get("functions", []) as Array):
-				if f is Dictionary and str((f as Dictionary).get("content", "")) == str(pd.get("id", "")):
-					owner = str(rf.get("code", ""))
-		if ce != null:
-			ce.stage_clone(str(pd.get("fn_id", "")), str(pd.get("id", "")),
-				pd.get("data", {}) as Dictionary, owner)
+	var remapped: Array = plan.map_patch.objects
+	cvs._region_ops_ctrl.stage_cloned_contents(plan)
 	# §7.5 阶段二：粘贴是纯新增——先建节点再按 InstanceKey 记一条差量；
 	# 有场景图片（无实例码）就退回整图快照（必须在动手前压）。
 	var can_delta := true

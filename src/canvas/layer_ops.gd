@@ -308,7 +308,7 @@ func prepare_tile_layer_copy(lid: String, title: String, spec: Dictionary, by_ce
 	while _layer_index_of(id) >= 0:
 		id = ContentIdRef.new_inst_code()
 	var original: Dictionary = snapshot.meta.layers[i]
-	for key in ["offset", "scale", "parallax", "blend", "ySort", "visible"]:
+	for key in ["offset", "scale", "parallax", "blend", "ySort", "visible", "visualStyle"]:
 		if original.has(key):
 			decl[key] = original[key]
 	decl.merge({"id": id, "name": title})
