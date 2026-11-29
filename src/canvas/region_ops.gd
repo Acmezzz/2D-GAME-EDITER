@@ -35,17 +35,6 @@ func _ent_cell(n: EntityNode) -> Vector2i:
 	return n.cell()
 
 
-## 当前有效选区（多选优先，为空则退单选），已滤掉已释放对象。
-func _live_selection() -> Array:
-	var out: Array = []
-	for s in cvs.selected_multi:
-		if is_instance_valid(s):
-			out.append(s)
-	if out.is_empty() and cvs.selected_entity and is_instance_valid(cvs.selected_entity):
-		out.append(cvs.selected_entity)
-	return out
-
-
 ## 区域内实际存在的格（P05）：走 used_cells 再按矩形过滤，
 ## 成本跟区域里真有的格子走，不跟「面积 × 层数」走（256×256 全图框选也是万级而非百万级）。
 ## 排序成行优先（y 再 x）：get_used_cells 的顺序不保证，快照/剪贴板仍要可复现。

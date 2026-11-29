@@ -376,7 +376,7 @@ func _link_candidate(pos: Vector2, fd: Dictionary) -> String:
 		return node.code
 	return ""
 
-## 松手：候选有效且不是源实例自己才写；空白/自连按起手来源决定「断开」还是「取消」。
+## 松手：兼容目标建立连线，空白断开已有引用；无效目标保持原值。
 ## 写入走 RefOps——与内容表单下拉、画布选点同一规则（含配对地图改动的确认与清空）。
 func _finish_link_drag(pos: Vector2) -> void:
 	var n = cvs._link_node
@@ -388,8 +388,8 @@ func _finish_link_drag(pos: Vector2) -> void:
 	cvs.clear_link_drag()
 	if not is_instance_valid(n) or fd.is_empty() or released_on_handle or _selection_touches_locked([n]):
 		return
-	if is_port and code.is_empty() and (cvs.port_candidate_at(pos, []) != "" or cvs._entity_at(pos) != null):
-		cvs._hint("此处没有兼容的端口，原引用未变更")
+	if code.is_empty() and (cvs._entity_at(pos) != null or (is_port and cvs.port_candidate_at(pos, []) != "")):
+		cvs._hint("此处没有兼容的%s，原引用未变更" % ("端口" if is_port else "实例"))
 		return
 	if code == "":
 		if can_clear:
@@ -614,13 +614,13 @@ func copy_selection() -> bool:
 	var center := Vector2.ZERO
 	for s in sel:
 		var n := s as EntityNode
-		center += cvs.to_layer_world(cvs._layer_index_of(n.layer_id), n.position - n.sort_anchor())
+		center += cvs._w_for(n)
 	center /= sel.size()
 	cvs._clipboard.clear()
 	cvs._last_copy_region = false   # 之后 Ctrl+V 走实例粘贴而不是区域粘贴
 	for s in sel:
 		var n := s as EntityNode
-		var anchor: Vector2 = cvs.to_layer_world(cvs._layer_index_of(n.layer_id), n.position - n.sort_anchor())
+		var anchor: Vector2 = cvs._w_for(n)
 		cvs._clipboard.append({
 			"asset": n.asset,
 			"code": n.code,
@@ -766,9 +766,7 @@ func delete_selection() -> void:
 	if cvs.map_root == null:
 		cvs._hint("无地图：先新建或打开一张地图")
 		return
-	var victims: Array = cvs.selected_multi.duplicate()
-	if victims.is_empty() and cvs.selected_entity and is_instance_valid(cvs.selected_entity):
-		victims.append(cvs.selected_entity)
+	var victims := _live_selection()
 	if victims.is_empty():
 		cvs._hint("先在画布上点选或框选实例，再按 Del 删除")
 		return
@@ -804,14 +802,8 @@ func delete_instances(victims: Array) -> bool:
 ## 翻转选中实例（单个或框选集合）：每个实例 toggle flip_h；一个撤销步。
 ## 返回是否真的翻了（无选中返回 false，快捷键据此决定是否吞键）。
 func flip_selected() -> bool:
-	var targets := []
-	if cvs.selected_multi.size() > 0:
-		targets = cvs._valid_multi()
-	elif is_instance_valid(cvs.selected_entity):
-		targets.append(cvs.selected_entity)
-	if targets.is_empty():
-		return false
-	return transform_instances(targets, false)
+	var targets := _live_selection()
+	return not targets.is_empty() and transform_instances(targets, false)
 
 func transform_instances(targets: Array, rotate: bool) -> bool:
 	if _selection_touches_locked(targets):
@@ -836,22 +828,12 @@ func transform_instances(targets: Array, rotate: bool) -> bool:
 
 ## R 键：旋转选中实例 90°（单个或框选集合）；一个撤销步。返回是否吞键。
 func rotate_selected_90() -> bool:
-	var targets := []
-	if cvs.selected_multi.size() > 0:
-		targets = cvs._valid_multi()
-	elif is_instance_valid(cvs.selected_entity):
-		targets.append(cvs.selected_entity)
-	if targets.is_empty():
-		return false
-	return transform_instances(targets, true)
+	var targets := _live_selection()
+	return not targets.is_empty() and transform_instances(targets, true)
 
 ## [ ] 键：等比缩放选中实例（单个或框选集合）；一个撤销步。返回是否吞键。
 func scale_selected(d: float) -> bool:
-	var targets := []
-	if cvs.selected_multi.size() > 0:
-		targets = cvs._valid_multi()
-	elif is_instance_valid(cvs.selected_entity):
-		targets.append(cvs.selected_entity)
+	var targets := _live_selection()
 	if targets.is_empty():
 		return false
 	if _selection_touches_locked(targets):
@@ -870,7 +852,8 @@ func scale_selected(d: float) -> bool:
 	return true
 
 
-## —— 拆到 src/canvas/region_ops.gd（调用点保持不变） ——
-
 func _live_selection() -> Array:
-	return cvs._region_ops_ctrl._live_selection()
+	var out: Array = cvs.selected_multi.filter(is_instance_valid)
+	if out.is_empty() and is_instance_valid(cvs.selected_entity):
+		out.append(cvs.selected_entity)
+	return out

@@ -219,55 +219,27 @@ func place_object(asset: String, layer: int, pos: Vector2, exact := false, drawn
 	cvs.commit_selection(n)
 	return n
 
-## —— 从 editor_canvas.gd 并入：碰撞自动生成（宿主经 cvs 转发） ——
-
-var active_layer:
-	get: return cvs.active_layer
-var collision:
-	get: return cvs.collision
-var map_root:
-	get: return cvs.map_root
-
-func _has_terrain_at(c: Vector2i) -> bool:
-	return cvs._has_terrain_at(c)
-func _hint(t: String) -> void:
-	cvs._hint(t)
-func _layer_node(i: int) -> TileMapLayer:
-	return cvs._layer_node(i)
-func _mark(ents_changed := true) -> void:
-	cvs._mark(ents_changed)
-func _mark_tiles() -> void:
-	cvs._mark_tiles()
-func _mark_collision() -> void:
-	cvs._mark_collision()
-func collision_index() -> int:
-	return cvs.collision_index()
-func is_layer_locked(i: int) -> bool:
-	return cvs.is_layer_locked(i)
-func set_collision_cell(c: Vector2i, on: bool, type := "solid", shape := "") -> void:
-	cvs.set_collision_cell(c, on, type, shape)
-
 # —— 自动生成碰撞：从合法源层瓦片推导碰撞（层栈化后「源层自审」，不再认 terrain id） ——
 ## 当前停在碰撞元层时回退到第一个普通层；源层选择见 cvs._collision_source_layer()。
 ## strategy: "full"(全部) / "top"(仅顶部表面) / "outline"(仅外轮廓)
 ## replace=true 先清空碰撞层再生成
 func generate_collision(strategy := "full", replace := false, one_way_top := false, src_override := -1) -> int:
-	if map_root == null:
-		_hint("无地图：先新建或打开一张地图")
+	if cvs.map_root == null:
+		cvs._hint("无地图：先新建或打开一张地图")
 		return 0
-	if is_layer_locked(collision_index()):
-		_hint("碰撞层已锁定：先解锁")
+	if cvs.is_layer_locked(cvs.collision_index()):
+		cvs._hint("碰撞层已锁定：先解锁")
 		return 0
 	var src_idx: int = int(src_override if src_override >= 0 else cvs._collision_source_layer())
 	if cvs.has_independent_tile_grid(src_idx):
-		_hint("独立格系不能直接生成根空间碰撞，请使用格图或自由轮廓。")
+		cvs._hint("独立格系不能直接生成根空间碰撞，请使用格图或自由轮廓。")
 		return 0
-	var src := _layer_node(src_idx) if src_idx >= 0 else null
+	var src: TileMapLayer = cvs._layer_node(src_idx) if src_idx >= 0 else null
 	if src == null:
-		_hint("切到一个瓦片层再用自动碰撞（当前是碰撞元层）")
+		cvs._hint("切到一个瓦片层再用自动碰撞（当前是碰撞元层）")
 		return 0
 	if not cvs.layer_aligned_to_root(src_idx):
-		_hint("源层有偏移、缩放或视差，不能直接生成根空间碰撞。")
+		cvs._hint("源层有偏移、缩放或视差，不能直接生成根空间碰撞。")
 		return 0
 	var changes := {}
 	var added := 0
@@ -275,12 +247,12 @@ func generate_collision(strategy := "full", replace := false, one_way_top := fal
 	for c in src.get_used_cells():
 		if not _collision_wanted(c, strategy, src_idx):
 			continue
-		if not replace and collision.get_cell_source_id(c) != -1:
+		if not replace and cvs.collision.get_cell_source_id(c) != -1:
 			continue
 		changes[c] = state
 		added += 1
 	if replace:
-		for c in collision.get_used_cells():
+		for c in cvs.collision.get_used_cells():
 			if not changes.has(c):
 				changes[c] = null
 	cvs._undo_history_ctrl.apply_collision_batch(changes)
@@ -288,19 +260,19 @@ func generate_collision(strategy := "full", replace := false, one_way_top := fal
 
 ## 预览：不写入，只算会新增多少格
 func count_auto_collision(strategy := "full", replace := false, src_override := -1) -> int:
-	if map_root == null:
+	if cvs.map_root == null:
 		return 0
 	var src_idx: int = int(src_override if src_override >= 0 else cvs._collision_source_layer())
 	if cvs.has_independent_tile_grid(src_idx):
 		return 0
-	var src := _layer_node(src_idx) if src_idx >= 0 else null
+	var src: TileMapLayer = cvs._layer_node(src_idx) if src_idx >= 0 else null
 	if src == null or not cvs.layer_aligned_to_root(src_idx):
 		return 0   # 没有普通瓦片层可作来源（同 generate_collision）
 	var n := 0
 	for c in src.get_used_cells():
 		if not _collision_wanted(c, strategy, src_idx):
 			continue
-		if not replace and collision.get_cell_source_id(c) != -1:
+		if not replace and cvs.collision.get_cell_source_id(c) != -1:
 			continue
 		n += 1
 	return n

@@ -489,12 +489,10 @@ func _shortcut_input(event: InputEvent) -> void:
 				canvas.toggle_tile_flip()
 				get_viewport().set_input_as_handled()
 		KEY_EQUAL:
-			canvas.zoom = clampf(canvas.zoom * 1.15, 0.5, 6.0)
-			canvas._update_cam()
+			canvas.zoom_by(1.15, canvas.cam_pos)
 			get_viewport().set_input_as_handled()
 		KEY_MINUS:
-			canvas.zoom = clampf(canvas.zoom / 1.15, 0.5, 6.0)
-			canvas._update_cam()
+			canvas.zoom_by(1.0 / 1.15, canvas.cam_pos)
 			get_viewport().set_input_as_handled()
 		KEY_HOME:
 			canvas._fit_view()

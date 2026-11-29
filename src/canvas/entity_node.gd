@@ -1,117 +1,26 @@
 class_name EntityNode
 extends Sprite2D
-## 画布上「一个摆放物」的唯一运行时表示：场景实例（shape=image）与实体实例共用。
-##
-## 为什么继承 Sprite2D 而不是纯 Node2D：本批先固定**数据形状**（objects[]/transform/
-## 浮点坐标），节点类型解耦留到后面。继承后 100+ 处 `as Sprite2D` / `.position` /
-## `.texture` 不需要同步改，避免「一半 .asset 一半 .scene」的中间态被漏改。
-##
-## 数据统一挂在实例上（`asset` / `code` / `layer_id` / `props` / `functions` /
-## `data_transform` / `raw`），用类型化访问器读写——不再靠字符串 meta 键散落各文件。
-## 属性实现仍是 meta 存储：值与节点同生命周期，撤销/重建时随节点一起丢弃。
-##
-## 坐标约定：节点 `position` = 实例**锚点**的世界坐标。
-##   center（缺省）：position = (x+0.5, y+0.5) * tile → x/y 是格中心所在的格
-##   top_left     ：position = (x, y) * tile         → x/y 是矩形左上角所在格
-##   bottom_center：position = (x+0.5, y+1) * tile
-## 旧数据（x/y 格坐标、位置格中心、事件区左上格）由 anchor 声明原样还原，不需迁移。
+## 一个画布摆放物，可承载场景图像或实体。position 是层局部排序点；
+## 视觉锚点 = position - sortAnchor，地图 x/y 保存的是该锚点的格坐标。
 
 const AssetDecl := preload("res://src/assets/asset_decl.gd")
 const PolyViewScript := preload("res://src/canvas/entity_poly_view.gd")
 const MapViewData := preload("res://src/map/map_view_data.gd")
 
-## 资产 id（旧的 scene 键已作废）
-var asset: String:
-	get:
-		return str(get_meta("asset", ""))
-	set(v):
-		set_meta("asset", v)
-
-## 实例码：**仅 kind=entity 有**；场景实例永不产码（两类资产的核心差别）
-var code: String:
-	get:
-		return str(get_meta("code", ""))
-	set(v):
-		set_meta("code", v)
-
-## 所在层码（= 地图 meta.layers[].id）
-var layer_id: String:
-	get:
-		return str(get_meta("layer", ""))
-	set(v):
-		set_meta("layer", v)
-
-## 实例参数（只丢空值，保留游戏侧自定义键）
-var props: Dictionary:
-	get:
-		if not has_meta("props"):
-			# 缺失时惰性建 meta 条目：直接 `props["k"] = v` 的调用点不能改到临时字典上
-			set_meta("props", {})
-		var p = get_meta("props")
-		return p if p is Dictionary else {}
-	set(v):
-		set_meta("props", v)
-
-## 实例功能绑定 [{fn, content, name, order, parallel}]
-var functions: Array:
-	get:
-		var f = get_meta("functions", [])
-		return f if f is Array else []
-	set(v):
-		set_meta("functions", v)
-
-## {scale:[sx,sy], rotation: 弧度, flip_h, flip_v}；缺省整键省略（零冗余）
-var data_transform: Dictionary:
-	get:
-		if not has_meta("transform"):
-			# 惰性建 meta：`data_transform["k"] = v` 的调用点不能改到临时字典上
-			set_meta("transform", {})
-		var t = get_meta("transform")
-		return t if t is Dictionary else {}
-	set(v):
-		set_meta("transform", v)
-
-## 加载时的原条目：extract 以它为底覆盖编辑器管辖的键，游戏侧自定义键才不会蒸发
-var raw: Dictionary:
-	get:
-		var r = get_meta("_raw", {})
-		return r if r is Dictionary else {}
-	set(v):
-		set_meta("_raw", v)
-
-## 资产归一化声明（创建时注入；清单改动后整图重建）
-var decl: Dictionary:
-	get:
-		var d = get_meta("_decl", {})
-		return d if d is Dictionary else {}
-	set(v):
-		set_meta("_decl", v)
-
-## 同层内分组：auto（缺省）/ below / above。不是全局 z，落盘时 auto 省略
-var z_policy: String:
-	get:
-		return str(get_meta("zPolicy", "auto"))
-	set(v):
-		set_meta("zPolicy", v)
-
-## 编辑器专用显示开关（缺省 true，落盘时 true 省略；游戏侧应忽略）
-## setter 直接同步真节点 visible（E06）：隐藏必须立刻生效，不能等下一次 refresh_visual
-var visible_flag: bool:
-	get:
-		var v = get_meta("visible", true)
-		return v if v is bool else true
-	set(v):
-		set_meta("visible", v)
-		if is_inside_tree():
-			visible = v
-
-## 声明尺寸（editorSize / prefab 碰撞尺寸 / 1 格），像素
-var base_size: Vector2:
-	get:
-		var s = get_meta("_size", Vector2.ZERO)
-		return s if s is Vector2 else Vector2.ZERO
-	set(v):
-		set_meta("_size", v)
+var asset := ""
+var code := ""   # 只有实体有实例码
+var layer_id := ""
+var props: Dictionary = {}
+var functions: Array = []
+var data_transform: Dictionary = {}
+var raw: Dictionary = {}  # 保留原始行中的游戏侧自定义字段
+var decl: Dictionary = {}
+var z_policy := "auto"
+var visible_flag := true:
+	set(value):
+		visible_flag = value
+		visible = value
+var base_size := Vector2.ZERO
 
 ## 地图格像素尺寸
 var tile_px := 16
@@ -149,8 +58,10 @@ static func create(m: Dictionary, aid: String, size: Vector2, tile: int,
 				tex = n._frames[0]
 	n.texture = tex
 	n.refresh_visual()
-	n._sync_poly_view()
 	return n
+
+func _ready() -> void:
+	set_process(_frames.size() > 1)
 
 ## 图片资产的贴图按绝对路径缓存（同一张图被多个实例复用，不重复读盘）
 static var _img_cache := {}
@@ -449,12 +360,9 @@ func _vec2s(rows: Array) -> Array:
 				out.append(p)
 	return out
 
-## 写回点集（JSON 友好：[[x, y], ...]，数值两位小数）。
-## props 必须走 setter 回写：meta 缺失时 getter 返回临时字典，直接下标写会丢。
+## 写回点集（[[x, y], ...]，数值两位小数）。
 func points_write(pts: Array) -> void:
-	var p: Dictionary = props
-	p["points"] = _encode_points(pts)
-	props = p
+	props["points"] = _encode_points(pts)
 
 func holes_local() -> Array:
 	var out := []
@@ -551,14 +459,8 @@ func refresh_visual() -> void:
 			if k > 1.0:
 				k = maxf(1.0, floorf(k))
 			_fit = Vector2(k, k)
-	var s = data_transform.get("scale", null)
-	var sx := 1.0
-	var sy := 1.0
-	if s is Array and (s as Array).size() >= 2:
-		sx = float((s as Array)[0])
-		sy = float((s as Array)[1])
-	scale = Vector2(_fit.x * sx, _fit.y * sy)
-	rotation = float(data_transform.get("rotation", 0.0))
+	scale = _fit * data_scale()
+	rotation = data_rotation()
 	flip_h = flipped_h()
 	flip_v = flipped_v()
 	# Put the sprite center at the same transformed position as the selection box.
@@ -586,11 +488,10 @@ func _draw() -> void:
 ## 帧动画预览：frames[] 多于 1 帧时按 8fps 循环换帧；换帧后 refresh_visual 重算
 ## fit/offset（帧尺寸不一致时也对）。游戏侧播放节奏自定，编辑器预览仅为确认帧序。
 func _process(delta: float) -> void:
-	if _frames.size() > 1:
-		_frame_t += delta
-		var elapsed_frames := floori(_frame_t * 8.0)
-		if elapsed_frames > 0:
-			_frame_t -= float(elapsed_frames) / 8.0
-			_frame_i = (_frame_i + elapsed_frames) % _frames.size()
-			texture = _frames[_frame_i]
-			refresh_visual()
+	_frame_t += delta
+	var elapsed_frames := floori(_frame_t * 8.0)
+	if elapsed_frames > 0:
+		_frame_t -= float(elapsed_frames) / 8.0
+		_frame_i = (_frame_i + elapsed_frames) % _frames.size()
+		texture = _frames[_frame_i]
+		refresh_visual()

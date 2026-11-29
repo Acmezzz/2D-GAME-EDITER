@@ -12,43 +12,10 @@ var cvs   # editor_canvas 宿主
 func _init(c) -> void:
 	cvs = c
 
-## 同名转发属性（读写穿透到 cvs，搬动文本零改动）
-var map_data:
-	get: return cvs.map_data
-var map_root:
-	get: return cvs.map_root
-var layer_tiles:
-	get: return cvs.layer_tiles
-var layer_ents:
-	get: return cvs.layer_ents
-var layer_hidden:
-	get: return cvs.layer_hidden
-var layer_locked:
-	get: return cvs.layer_locked
-var coll_view:
-	get: return cvs.coll_view
-var collision:
-	get: return cvs.collision
-var active_layer:
-	get: return cvs.active_layer
-	set(v): cvs.active_layer = v
-var cur_map_name:
-	get: return cvs.cur_map_name
-
-## 同名包装方法（真实实现经 cvs 转发）
-func _hint(t: String) -> void:
-	cvs._hint(t)
-func extract() -> Dictionary:
-	return cvs.extract()
-func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty := false) -> void:
-	await cvs.load_data(data, map_name, keep_cam, keep_dirty)
-
 # —— 图层栈：地图 meta.layers 声明（[{id, name, visible}]，栈序 = 数组序，底→顶） ——
 ## 层=纯 z 槽只管画画；清单 layers[] 已退役，层词汇逐图声明。
 func layers_decl() -> Array:
-	var m: Dictionary = map_data.get("meta", {}) if map_data != null else {}
-	var L = m.get("layers", null)
-	return L if L is Array and not (L as Array).is_empty() else []
+	return cvs.map_data.get("meta", {}).get("layers", [])
 
 func layer_count() -> int:
 	return layers_decl().size()
@@ -63,8 +30,9 @@ func layer_name(i: int) -> String:
 
 ## 层码 → 栈下标；未知返回 -1
 func _layer_index_of(lid: String) -> int:
-	for i in layer_count():
-		if layer_id(i) == lid:
+	var rows := layers_decl()
+	for i in rows.size():
+		if str(rows[i].id) == lid:
 			return i
 	return -1
 
@@ -73,19 +41,19 @@ func collision_index() -> int:
 	return layer_count()
 
 func _is_grid_layer(i: int) -> bool:
-	return i == collision_index() and collision != null
+	return i == collision_index() and cvs.collision != null
 
 func _layer_node(i: int) -> TileMapLayer:
 	if _is_grid_layer(i):
-		return collision
-	if i >= 0 and i < layer_tiles.size():
-		return layer_tiles[i]
+		return cvs.collision
+	if i >= 0 and i < cvs.layer_tiles.size():
+		return cvs.layer_tiles[i]
 	return null
 
 ## 全层摆放物合集（遮挡模型后实例分散在每层 below/YSort/above 三段容器）
 func ents_all() -> Array:
 	var out := []
-	for n in layer_ents:
+	for n in cvs.layer_ents:
 		var root := n as Node2D
 		if root == null or not is_instance_valid(root):
 			continue
@@ -106,13 +74,13 @@ func _layer_entities_of(root: Node2D) -> Array:
 
 ## 单层摆放物合集（命中判定/逐层遍历用）。
 func _layer_entities(li: int) -> Array:
-	if li < 0 or li >= layer_ents.size():
+	if li < 0 or li >= cvs.layer_ents.size():
 		return []
-	return _layer_entities_of(layer_ents[li] as Node2D)
+	return _layer_entities_of(cvs.layer_ents[li] as Node2D)
 
 ## 摆放物按 zPolicy 入段容器（below/YSort/above，缺省 auto）。
 func _place_in_layer(n: EntityNode, li: int) -> void:
-	var root := layer_ents[li] as Node2D
+	var root := cvs.layer_ents[li] as Node2D
 	if root == null:
 		return
 	var box: Node2D = root.get_node_or_null(NodePath("Below")) if n.z_policy == "below" \
@@ -128,19 +96,10 @@ func _place_in_layer(n: EntityNode, li: int) -> void:
 		box.add_child(n)
 	n.use_parent_material = true
 
-## 图层「看得到的那个节点」：碰撞层看 coll_view（红块），其余看数据节点本身。
-## 可见性/隐藏一律作用在这个节点上，保证所有图层的显示逻辑走同一条路。
-func _layer_display_node(i: int) -> Node2D:
-	if _is_grid_layer(i):
-		return coll_view
-	if i >= 0 and i < layer_ents.size():
-		return layer_ents[i]
-	return null
-
 ## 设置图层可见/锁定；隐藏 = 该层瓦片与实体一起隐（视觉遮挡，锁定阻止编辑写入）
 ## 编辑态按**层码**存档（E04）：重排/删除层后下标会变，按 id 存才能跟着层走。
 func set_layer_hidden(i: int, now_hidden: bool) -> void:
-	layer_hidden[_layer_key(i)] = now_hidden
+	cvs.layer_hidden[_layer_key(i)] = now_hidden
 	_apply_layer_shown(i)
 	cvs.vis_rev += 1   # 可见集合变了：ents_shown() 的缓存必须重算（P01）
 	cvs.queue_redraw()
@@ -149,24 +108,24 @@ func set_layer_hidden(i: int, now_hidden: bool) -> void:
 func _apply_layer_shown(i: int) -> void:
 	var vis := is_layer_visible(i)
 	if _is_grid_layer(i):
-		if coll_view:
-			coll_view.visible = vis
+		if cvs.coll_view:
+			cvs.coll_view.visible = vis
 		return
-	if i >= 0 and i < layer_tiles.size():
+	if i >= 0 and i < cvs.layer_tiles.size():
 		# B3 三角拓扑：数据节点常隐，可见性由自绘视图表达（同一 vis）
 		var tri: bool = i < cvs.tri_views.size() and cvs.tri_views[i] != null
-		(layer_tiles[i] as TileMapLayer).visible = vis and not tri
+		(cvs.layer_tiles[i] as TileMapLayer).visible = vis and not tri
 		if tri:
 			(cvs.tri_views[i] as Node2D).visible = vis
-		if i < layer_ents.size():
-			(layer_ents[i] as Node2D).visible = vis
+		if i < cvs.layer_ents.size():
+			(cvs.layer_ents[i] as Node2D).visible = vis
 
 ## 图层当前是否可见（未隐藏）。所有图层默认可见——包括碰撞层：用户明确要求
-## 开图就能看到碰撞（整图染红是可接受的代价）。显隐只由 layer_hidden 记录决定。
+## 编辑视图显隐独立于游戏启动时的图层显隐。
 func is_layer_visible(i: int) -> bool:
 	var k := _layer_key(i)
-	if layer_hidden.has(k):
-		return not bool(layer_hidden[k])
+	if cvs.layer_hidden.has(k):
+		return not bool(cvs.layer_hidden[k])
 	return true
 
 ## 层码键：层栈内用层 id，碰撞元层用固定串（层重排后仍指向同一层）
@@ -176,19 +135,15 @@ func _layer_key(i: int) -> String:
 	return layer_id(i) if i >= 0 and i < layer_count() else "_none%d" % i
 
 func set_layer_locked(i: int, locked: bool) -> void:
-	layer_locked[_layer_key(i)] = locked
+	cvs.layer_locked[_layer_key(i)] = locked
 
 func is_layer_locked(i: int) -> bool:
-	return bool(layer_locked.get(_layer_key(i), false))
-# —— 层管理：新建/删除/上下移（先 extract 快照 → 在快照上改 → load_data 重建） ——
-## 顺序是硬约束：extract 按节点下标取瓦片、按声明序取层码，两者必须对齐——
-## 不能「先改活体 meta 再 extract 反向同步」（会串层/丢瓦片）。
-## 改动前序列化同一份快照用于撤销；其后的修改只发生在提取出的文档上。
-## 新层默认插到栈顶之下——新建即可画前景遮挡。
+	return bool(cvs.layer_locked.get(_layer_key(i), false))
+## 先提取撤销快照，再改层声明，避免声明与节点顺序不一致。
 func layer_add(name: String) -> void:
-	if map_root == null or not is_instance_valid(map_root):
+	if cvs.map_root == null or not is_instance_valid(cvs.map_root):
 		return
-	var snap := extract()
+	var snap: Dictionary = cvs.extract()
 	if snap.is_empty():
 		return
 	cvs.push_undo([], snap)
@@ -201,21 +156,21 @@ func layer_add(name: String) -> void:
 		L.append(entry)
 	meta["layers"] = L
 	snap["meta"] = meta
-	await _load_snap_layers(snap, _layer_key(active_layer))
+	await _load_snap_layers(snap, _layer_key(cvs.active_layer))
 
 ## 删层 = 删内容：快照上摘掉层声明，该层瓦片与 objects 条目一并过滤（撤销可回）。
 ## 拒绝时静默返回；调用方（层管理 UI）负责给状态栏反馈。
 func layer_del(i: int) -> void:
-	if map_root == null or not is_instance_valid(map_root) or i < 0 or i >= layer_count():
+	if cvs.map_root == null or not is_instance_valid(cvs.map_root) or i < 0 or i >= layer_count():
 		return
 	if layer_count() <= 1:
 		return
-	var snap := extract()
+	var snap: Dictionary = cvs.extract()
 	if snap.is_empty():
 		return
 	cvs.push_undo([], snap)
 	LayerStack.remove(snap, i)
-	await _load_snap_layers(snap, _layer_key(active_layer))
+	await _load_snap_layers(snap, _layer_key(cvs.active_layer))
 
 func layer_rename(i: int, name: String) -> void:
 	if not name.is_empty():
@@ -240,14 +195,14 @@ func layer_move(i: int, dir: int) -> void:
 	apply_layer_move(i, to)
 
 func apply_layer_move(from: int, to: int) -> void:
-	var active_id := _layer_key(active_layer)
+	var active_id := _layer_key(cvs.active_layer)
 	# Live entities already have explicit layer IDs. Reorder projection arrays with the nodes.
 	LayerStack.move(layers_decl(), from, to)
-	var root: Node2D = layer_ents[from]
-	map_root.move_child(root, layer_ents[to].get_index())
-	for rows: Array in [layer_ents, layer_tiles, cvs.tri_views, cvs.tile_grids]:
+	var root: Node2D = cvs.layer_ents[from]
+	cvs.map_root.move_child(root, cvs.layer_ents[to].get_index())
+	for rows: Array in [cvs.layer_ents, cvs.layer_tiles, cvs.tri_views, cvs.tile_grids]:
 		rows.insert(to, rows.pop_at(from))
-	active_layer = collision_index() if active_id == "_collision" else _layer_index_of(active_id)
+	cvs.active_layer = collision_index() if active_id == "_collision" else _layer_index_of(active_id)
 	cvs._layer_has_tiles.clear()
 	cvs.vis_rev += 1
 	cvs._mark_map()
@@ -260,7 +215,7 @@ func layer_set_visible(i: int, v: bool) -> void:
 func layer_set_tile_grid(i: int, spec: Dictionary) -> String:
 	if i < 0 or i >= layer_count() or not cvs.is_map_ready() or cvs.doc_busy:
 		return "地图或图层不可用。"
-	var snapshot := extract()
+	var snapshot: Dictionary = cvs.extract()
 	if snapshot.is_empty():
 		return "地图重建中，请稍后再试。"
 	var lid := layer_id(i)
@@ -278,7 +233,7 @@ func layer_set_tile_grid(i: int, spec: Dictionary) -> String:
 		row["tileGrid"] = spec.duplicate(true)
 	else:
 		row.erase("tileGrid")
-	await _load_snap_layers(snapshot, _layer_key(active_layer))
+	await _load_snap_layers(snapshot, _layer_key(cvs.active_layer))
 	return ""
 
 ## Builds the exact document shown in the migration preview, without changing the canvas.
@@ -288,7 +243,7 @@ func prepare_tile_layer_copy(lid: String, title: String, spec: Dictionary, by_ce
 		return {"error": "地图或图层不可用。"}
 	if title.is_empty() or layers_decl().any(func(row): return row.get("name", "") == title):
 		return {"error": "请填写未使用的新图层名。"}
-	var snapshot := extract()
+	var snapshot: Dictionary = cvs.extract()
 	if snapshot.is_empty():
 		return {"error": "地图重建中，请稍后再试。"}
 	var rows: Array = snapshot.get("tiles", {}).get(lid, [])
@@ -315,11 +270,11 @@ func prepare_tile_layer_copy(lid: String, title: String, spec: Dictionary, by_ce
 	snapshot.meta.layers.insert(i + 1, decl)
 	snapshot.tiles[id] = plan.rows
 	return {"snapshot": snapshot, "id": id, "count": rows.size(), "moved": plan.moved,
-		"source": map_data, "revision": cvs.map_rev}
+		"source": cvs.map_data, "revision": cvs.map_rev}
 
 func apply_tile_layer_copy(plan: Dictionary) -> bool:
 	if not plan.has("snapshot") or not cvs.is_map_ready() or cvs.doc_busy \
-			or not is_same(plan.source, map_data) or plan.revision != cvs.map_rev:
+			or not is_same(plan.source, cvs.map_data) or plan.revision != cvs.map_rev:
 		return false
 	# 预览计划已经写成改动后的文档；确认时从当前画布提取撤销快照。
 	cvs.push_undo()
@@ -354,7 +309,7 @@ func _set_layer_field(i: int, key: String, value: Variant) -> void:
 	var current: Dictionary = layers_decl()[i]
 	if current.get(key) == value:
 		return
-	var snap := extract()
+	var snap: Dictionary = cvs.extract()
 	if snap.is_empty():
 		return
 	cvs.push_undo([], snap)
@@ -363,10 +318,10 @@ func _set_layer_field(i: int, key: String, value: Variant) -> void:
 		layer.erase(key)
 	else:
 		layer[key] = value
-	await _load_snap_layers(snap, _layer_key(active_layer))
+	await _load_snap_layers(snap, _layer_key(cvs.active_layer))
 
 ## 层操作收尾：按新快照重建，激活层跟随身份（同码层下标，层没了落最底层）。
 func _load_snap_layers(snap: Dictionary, active_id: String) -> void:
-	await load_data(snap, cur_map_name, true, true)
+	await cvs.load_data(snap, cvs.cur_map_name, true, true)
 	var ni := collision_index() if active_id == "_collision" else _layer_index_of(active_id)
-	active_layer = ni if ni >= 0 else 0
+	cvs.active_layer = ni if ni >= 0 else 0

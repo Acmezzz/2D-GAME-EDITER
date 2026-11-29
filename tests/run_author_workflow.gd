@@ -1614,6 +1614,7 @@ func run():
 	await author_save_identity_race(app, manifest)
 	await author_long_timeline(app, manifest)
 	await author_side_view_parallax(app, manifest)
+	await author_camera_culling(app, manifest)
 	await author_signal_room(app, project + "-signal")
 	print("WORKFLOW-DONE failures=", failures)
 	quit(1 if failures else 0)
@@ -1742,6 +1743,49 @@ func author_side_view_parallax(app, manifest: Dictionary) -> void:
 	check(after[0] - before[0] == Vector2(-80, 0) and after[1] - before[1] == Vector2(-40, 0)
 		and after[2] == before[2] and after[3] - before[3] == Vector2(40, 0),
 		"moving the camera sends the reverse layer in the opposite direction at half speed")
+
+func author_camera_culling(app, manifest: Dictionary) -> void:
+	var viewport := SubViewport.new()
+	viewport.world_2d = World2D.new()
+	viewport.size = Vector2i(192, 128)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var canvas := EditorCanvas.new()
+	canvas.manifest = manifest
+	canvas.app_host = app
+	canvas.show_grid = false
+	viewport.add_child(canvas)
+	var map := Maps.new_map("Camera", 256, 60)
+	var layer: Dictionary = map.meta.layers[0]
+	layer.merge({"offset": [600, 320], "scale": 2.0, "parallax": 0.5, "tileGrid": {
+		"gridProjection": "orthogonal", "gridBasis": [[16, 3], [4, 16]],
+	}}, true)
+	var target_cell := Vector2i(80, 20)
+	map.tiles[layer.id] = [[target_cell.x, target_cell.y, "terrain", 0, 0]]
+	await canvas.load_data(map, "Camera")
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var local := canvas.tile_grid_for_layer(0).cell_center_px(target_cell)
+	canvas.cam_pos += (canvas.to_layer_world(0, local) - canvas.cam_pos) / 0.5
+	canvas._update_cam()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var pixel := viewport.get_texture().get_image().get_pixelv(Vector2i(Vector2(viewport.size) * 0.5))
+	check(pixel.to_html(false) == "4e8764", "camera pan redraws custom tiles outside the original viewport")
+	viewport.size = Vector2i(320, 240)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	pixel = viewport.get_texture().get_image().get_pixelv(Vector2i(Vector2(viewport.size) * 0.5))
+	check(pixel.to_html(false) == "4e8764", "resizing preserves the center of the custom tile view")
+	canvas.cam_pos = Vector2.ZERO
+	canvas._update_cam()
+	canvas._fit_view()
+	check(canvas.cam_pos.is_equal_approx(canvas.to_layer_world(0, local)),
+		"Home centers a transformed parallax layer in its own grid")
+	map.tiles[layer.id] = [[target_cell.x, target_cell.y, "missing-atlas", 0, 0]]
+	await canvas.load_data(map, "Unresolved tiles")
+	check(canvas.has_content(), "unresolved tiles still prevent an in-place map projection change")
+	viewport.queue_free()
 
 func author_long_timeline(app, manifest: Dictionary) -> void:
 	var short := TimelineView.new()

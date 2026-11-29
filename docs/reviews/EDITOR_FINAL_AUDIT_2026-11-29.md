@@ -74,3 +74,18 @@
 本批通读完毕：`src/editor.tscn`；`src/canvas/` 的 `canvas_snapshot`、`collision_view`、`editor_state`、`entity_poly_view`、`geometry_draw_tool`、`ref_ops`、`region_ops`、`tile_replace`、`tileset_cache`、`tri_tile_view`；`src/map/` 的 `cell_graph_clip`、`cell_graph_tiles`、`map_convert`、`map_store`、`map_view_data`、`recovery`；`src/project/` 的 `asset_scan`、`document_commit`、`map_generators`、`project_data_check`、`screen_reference_validation`、`spatial_reference_check`；`src/ui/` 的 `map_flow_dialog`、`palette_panel`、`project_picker`、`tile_replace_dialog`；`src/mcp/server.gd`。本批另查过画布和 MCP 的相关调用段，尚未把这些大文件通读登记为完成。
 
 第六批验收：干净导入，170/170 个脚本零诊断、126 个源码脚本编译成功，274 项单测、24 项试点及综合制作、卡牌、网络、屏幕导航四组图形流程全部通过。Windows EXE/PCK 导出成功，未将 `dist/` 打包；导出程序实测 11 个 MCP 工具以及 512×512 密铺地图闭环。日志：`dist/final-audit/working-map-final-source`、`dist/final-audit/working-map-final-package`、`dist/final-audit/working-map-final-mcp`。
+
+第七批复核画布的取景、瓦片绘制、实例状态与 MCP 草稿/查询：
+
+| 确认的问题 | 处理 |
+| --- | --- |
+| 自绘瓦片在初次绘制时剔除了远处块，之后平移、缩放或调整视口尺寸不重发绘制命令；相机快捷键也可能留下旧叠加层。 | 相机变动统一刷新主图、图组及视口依赖的画布叠加，重用已算好的瓦片块。图形回归直接比较平移后和改尺寸后的瓦片像素。 |
+| Home 把各层的瓦片格号直接合并后套用根格，无法对准独立格系、偏移及差速图层；常用 50% 缩放下限也会挡住大图总览。 | 分层用瓦片格系与实际实例包围盒算取景，按视差调整中心；缩放键和鼠标滚轮共用同一范围和入口。 |
+| 若地图中只剩未解析的瓦片，地图设置把它视为空图，允许直接改投影。 | 复用工作图已有的瓦片存在判定；缺图集的原始瓦片仍属于地图内容。 |
+| 把已有实体引用拖到不兼容的另一个实例上会意外清除原引用；排序点的十字仍画在视觉锚点上。 | 无效目标保持原引用，空白仍可断开。十字用节点的排序坐标，引线从同一份视觉锚点起笔。 |
+
+清理：实例数据改用类型化字段，所有生产调用仍使用原属性名；只有多帧实例运行动画回调。移除图层/笔刷控制器的同名转发、未接入的节点查询、重复的视觉刷新和选区收集。
+
+本批登记通读：`src/app.gd`；`src/canvas/` 的 `canvas_draw`、`canvas_input`、`editor_canvas`、`entity_node`、`grid_space`、`layer_ops`、`selection_ops`、`tool_ops`、`world_region_move`；`src/core/undo_history.gd`；`src/map/` 的 `map_data_validation`、`object_geometry`；`src/content/` 的 `timeline_clock`、`function_decl`、`content_store`；`src/project/manifest.gd`；`src/mcp/` 的 `drafts`、`edits`、`media`、`workbench`。至此 `canvas/`、`mcp/`、`assets/` 和 `core/` 已全部通读。
+
+第七批验收：170/170 脚本零诊断、126 个源码脚本编译、274 项单测、24 项试点和四组图形流程通过。Windows EXE/PCK 导出、11 个 MCP 工具和 512×512 密铺地图闭环通过。日志：`dist/final-audit/canvas-release-source`、`dist/final-audit/canvas-release-package`、`dist/final-audit/canvas-release-mcp`。

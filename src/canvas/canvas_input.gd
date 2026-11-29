@@ -67,15 +67,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var b := event as InputEventMouseButton
 		match b.button_index:
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				# 滚轮缩放以鼠标为锚——鼠标下的世界点缩放前后不动。
-				# 局部鼠标读于缩放前（=锚点世界坐标）：S-half = (L-cam)*zw0，
-				# 代入 cam1 = cam0 + (S-half)*(1/zw0 - 1/z1) 化简得下式；光标在屏中心时相机不动
-				var lm: Vector2 = cvs.get_local_mouse_position()
-				var zw0: float = cvs.zoom
-				cvs.zoom = clampf(cvs.zoom * (1.15 if b.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15), 0.5, 6.0)
-				if not is_equal_approx(cvs.zoom, zw0):
-					cvs.cam_pos += (lm - cvs.cam_pos) * (1.0 - zw0 / cvs.zoom)
-				cvs._update_cam()
+				cvs.zoom_by(1.15 if b.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.15, pos)
 			MOUSE_BUTTON_MIDDLE:
 				# 起手前先取消未完成的编辑手势（E05）：否则 PAN 直接顶掉手势，
 				# 预览留在活体上、提取/保存会读到未提交坐标。

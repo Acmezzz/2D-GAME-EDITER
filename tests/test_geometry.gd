@@ -97,11 +97,11 @@ func test_sort_anchor() -> void:
 	ok(not rn.raw.has("sortAnchor"), "归零删键（零冗余）")
 	rn.free()
 
-## B2/E06：编辑器可见性 setter 同步旗标（未进树时不碰节点）
+## 编辑器可见性同步到实际显示节点。
 func test_visible_flag_roundtrip() -> void:
 	var rn: EntityNode = _node("rect_e")
 	eq(rn.visible_flag, true, "缺省可见")
 	rn.visible_flag = false
 	eq(rn.visible_flag, false, "写入可见性")
-	ok(rn.get_meta("visible") == false, "落盘读取口径（meta）同步")
+	ok(not rn.visible, "节点立即隐藏")
 	rn.free()

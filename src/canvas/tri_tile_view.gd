@@ -15,11 +15,10 @@ var _built := false
 var _dirty_blocks := {}
 var _atlas_rev := -1   # 图集重建（外改图集 / 资产增删）后，缓存里的纹理引用会过期
 
-func setup(p_layer: TileMapLayer, p_grid: GridSpace, p_cvs) -> Node2D:
+func setup(p_layer: TileMapLayer, p_grid: GridSpace, p_cvs) -> void:
 	layer = p_layer
 	grid = p_grid
 	cvs = p_cvs
-	return self
 
 func refresh() -> void:
 	_blocks.clear()

@@ -154,7 +154,7 @@ func _draw() -> void:
 		if n == null or n.asset == "":
 			continue
 		var props: Dictionary = n.props
-		var wp := _w(n)
+		var wp: Vector2 = cvs._w_for(n)
 		# 同图引用连线
 		var tid := str(props.get("target_point", ""))
 		if tid != "":
@@ -162,7 +162,7 @@ func _draw() -> void:
 			if n2 and n2 != n and cvs.is_entity_shown(n2):
 				var wobble := str(props.get("target_map", "")) != ""
 				var col := Color(0.4, 0.4, 1.0, 0.6) if wobble else Color(Th.CANVAS_SELECTION, 0.6)
-				cvs.draw_line(wp, _w(n2), col, 1.5)
+				cvs.draw_line(wp, cvs._w_for(n2), col, 1.5)
 		# 跨图引用角标（C3）：值 = 地图码，显示时码→名解析一次（code_map 带缓存）。
 		# ① 旧约定：role=exit 且 props.target_map 已填；
 		# ② 声明驱动：类型声明的 map_ref 字段（含被 entity_ref 配对用的）已填。
@@ -203,19 +203,16 @@ func _draw() -> void:
 	# 选中实例高亮（按实例自己的矩形，不是固定 1.5 格）。层局部 → 世界（E02）。
 	if cvs.selected_entity and is_instance_valid(cvs.selected_entity):
 		var sn: EntityNode = cvs.selected_entity
-		var sli: int = cvs._layer_index_of(sn.layer_id)
-		var sw := _w(sn)
 		cvs.draw_rect(_wr(sn).grow(2.0), Color(Th.CANVAS_SELECTION, 0.9), false, 2.0)
 		# 排序点十字（R-04/E11）：排序点 = position 本身（含 sortAnchor 偏移），
 		# 视觉锚点 = position - sortAnchor。缺省（无 sortAnchor）排序点 = 视觉锚点，不画。
 		var sa := sn.sort_anchor()
 		if sa != Vector2.ZERO:
-			var sp: Vector2 = sw   # position 世界坐标 = 排序点
-			var va: Vector2 = sw - sa if sli < 0 else sw + cvs.layer_xform(sli).basis_xform(-sa)
+			var sp: Vector2 = cvs.to_layer_world(cvs._layer_index_of(sn.layer_id), sn.position)
 			var scol := Color(Th.CANVAS_HANDLE, 0.9)
 			cvs.draw_line(sp + Vector2(-5, 0), sp + Vector2(5, 0), scol, 1.5)
 			cvs.draw_line(sp + Vector2(0, -5), sp + Vector2(0, 5), scol, 1.5)
-			cvs.draw_line(va, sp, Color(Th.CANVAS_HANDLE, 0.45), 1.0)
+			cvs.draw_line(cvs._w_for(sn), sp, Color(Th.CANVAS_HANDLE, 0.45), 1.0)
 		var handle: Rect2 = cvs._selection_ops_ctrl.resize_handle(sn)
 		if handle.has_area():
 			cvs.draw_rect(handle, Color(Th.CANVAS_HANDLE, 0.9), true)
@@ -413,13 +410,6 @@ func _gpts_vec(raw: Array) -> Array:
 		if pt is Array and (pt as Array).size() >= 2:
 			out.append(Vector2(float((pt as Array)[0]), float((pt as Array)[1])))
 	return out
-
-## 实例锚点/矩形 → 世界坐标（E02）：nodes 的 position/rect 在各自层局部空间，
-## 画布自绘层没有层变换，所有叠加绘制先经过这里。位置取视觉锚点（扣掉 sortAnchor）。
-func _w(n: EntityNode) -> Vector2:
-	var li: int = cvs._layer_index_of(n.layer_id)
-	var lp := n.position - n.sort_anchor()
-	return lp if li < 0 else cvs.to_layer_world(li, lp)
 
 func _wr(n: EntityNode) -> Rect2:
 	var li: int = cvs._layer_index_of(n.layer_id)

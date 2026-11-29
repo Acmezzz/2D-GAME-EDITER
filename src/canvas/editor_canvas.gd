@@ -26,6 +26,8 @@ const EdgeRefScript := preload("res://src/map/edge_ref.gd")   # §7.4：格边�
 const RefFieldsScript := preload("res://src/content/ref_fields.gd")   # §7.4：边候选与内容表单共用口径
 const Z_MAP := 2
 const Z_COLLISION := 6
+const MIN_ZOOM := 0.01
+const MAX_ZOOM := 6.0
 
 var active_layer := 0          # 0..N-1 = 层栈下标，N = 碰撞元层
 var place_kind := "tiles"      # 放置语义跟资产走："tiles"=涂瓦片 / "object"=摆实例（左栏驱动）
@@ -121,27 +123,33 @@ func _update_cam() -> void:
 		return  # 无视口（headless 测试）时跳过相机更新
 	var half := vp.get_visible_rect().size * 0.5
 	vp.canvas_transform = Transform2D(0.0, Vector2(zoom, zoom), 0.0, half - cam_pos * zoom)
-	_update_layer_parallax(cam_pos)
+	_update_camera_layers(cam_pos)
+	for drawing in _context_drawings:
+		drawing._update_camera_layers(cam_pos)
+	queue_redraw()
+
+func zoom_by(factor: float, anchor: Vector2) -> void:
+	var next := clampf(zoom * factor, MIN_ZOOM, MAX_ZOOM)
+	cam_pos += (anchor - cam_pos) * (1.0 - zoom / next)
+	zoom = next
+	_update_cam()
+
+func _parallax_center() -> Vector2:
+	return Vector2(MapFormat.dimensions(map_data.get("meta", {}))) * Vector2(tile_w, tile_h) * 0.5
+
+func _update_camera_layers(camera: Vector2) -> void:
+	# 补偿视差后，平移相机时层在屏幕上的位移为 -相机位移 × parallax × zoom。
+	var center := _parallax_center()
+	for root: Node2D in layer_ents:
+		var par := float(root.get_meta("parallax", 1.0))
+		if par != 1.0:
+			root.position = Vector2(root.get_meta("base_pos")) + (camera - center) * (1.0 - par)
 	if is_instance_valid(coll_view):
 		coll_view.queue_redraw()
-	for drawing in _context_drawings:
-		drawing._update_layer_parallax(cam_pos)
-		drawing.coll_view.queue_redraw()
-
-func _update_layer_parallax(camera: Vector2) -> void:
-	# 补偿视差后，平移相机时层在屏幕上的位移为 -相机位移 × parallax × zoom。
-	# offset/scale 在 load_data 时已作用到层容器；这里只补视差分量。
-	var meta: Dictionary = map_data.get("meta", {}) if map_data != null else {}
-	var center := Vector2(MapFormat.dimensions(meta)) * Vector2(tile_w, tile_h) * 0.5
-	for n in layer_ents:
-		var root := n as Node2D
-		if root == null or not is_instance_valid(root):
-			continue
-		var par := float(root.get_meta("parallax", 1.0))
-		var off: Vector2 = root.get_meta("base_pos", root.position)
-		if not root.has_meta("base_pos"):
-			root.set_meta("base_pos", root.position)
-		root.position = off + (camera - center) * (1.0 - par)
+	# 绘制命令只含可见块；相机改变时重发命令，保持块数据缓存。
+	for view: Node2D in tri_views:
+		if view != null:
+			view.queue_redraw()
 
 ## Documents arrive bottom to top. Within each side of the map, tree order stacks whole documents.
 func show_drawing_context(documents: Array[Dictionary]) -> void:
@@ -160,7 +168,7 @@ func show_drawing_context(documents: Array[Dictionary]) -> void:
 		drawing.map_root.z_index = Z_MAP + (-1 if document.drawOrder < 0 else 1)
 		drawing.set_layer_hidden(drawing.collision_index(), not is_layer_visible(collision_index()))
 		_context_drawings.append(drawing)
-		drawing._update_layer_parallax(cam_pos)
+		drawing._update_camera_layers(cam_pos)
 
 
 # —— 运行时 TileSet：从清单 assets[] 的 shape=tile 资产构建（按资产缓存，见 tileset_cache.gd） ——
@@ -391,6 +399,7 @@ func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty
 		root.add_child(above)
 		# 层参数预览：offset/scale 作用在层容器；parallax 在 _update_cam 里叠加相机位移
 		root.transform = MapViewData.layer_transform_of(ld)
+		root.set_meta("base_pos", root.position)
 		root.set_meta("parallax", float(ld.get("parallax", 1.0)))
 		var blend := str(ld.get("blend", "mix"))
 		if blend == "add" or blend == "mul":
@@ -560,8 +569,7 @@ func _ready() -> void:
 	# E2：实例引用字段的统一写入口（宿主 = 根 app：状态栏/确认框在那边）。
 	# app_host 由 editor_layout 在 add_child 之前注入（_ready 时已就位）。
 	_ref_ops_ctrl = preload("res://src/canvas/ref_ops.gd").new(app_host)
-	# 视口尺寸变化时重绘底色（否则窗口缩放后底板会露出旧底色）
-	get_viewport().size_changed.connect(func(): queue_redraw())
+	get_viewport().size_changed.connect(_update_cam)
 	var timer := Timer.new()
 	timer.wait_time = 1.0
 	timer.autostart = true
@@ -710,8 +718,8 @@ func is_map_ready() -> bool:
 ## 是否有内容（B1）：瓦片/碰撞/实例任一非空——投影切换守卫的依据。
 ## 普通设置只允许在空图上切投影；带内容的切换必须先做显式转换并保存副本。
 func has_content() -> bool:
-	for tn in layer_tiles:
-		if not (tn as TileMapLayer).get_used_cells().is_empty():
+	for li in layer_tiles.size():
+		if layer_has_tiles(li):
 			return true
 	if collision != null and not collision.get_used_cells().is_empty():
 		return true
@@ -816,49 +824,49 @@ func _pick_tile(pos: Vector2) -> void:
 		return
 	_hint("该格没有可吸取的瓦片（碰撞层不参与吸管）")
 
-## 整图入视野（Home）——相机对中 + 缩放夹回 0.5~6.0。
-## 取可见对象、瓦片与碰撞的并集（E14）：只有瓦片时背景图/纯实体图会拟合到默认空范围。
+## Home：按每层实际格系、变换及可见实例计算取景范围。
 func _fit_view() -> void:
 	if not is_map_ready() or layer_tiles.is_empty():
 		_hint("无地图：先新建或打开一张地图")
 		return
-	# 用第一个非空矩形做种子再合并——Rect2i() 以 (0,0) 为种子会让 union 恒含原点，
-	# 内容不贴原点时 Home 的中心与缩放全错。
-	# 累加器放字典里：lambda 按值捕获局部变量，直接写 used 不会回传给外层（Home 恒拟合空范围）。
-	var acc := {"has": false, "rect": Rect2i()}
-	var take := func(r: Rect2i):
-		if r.size == Vector2i.ZERO:
-			return
-		acc["rect"] = r if not bool(acc["has"]) else (acc["rect"] as Rect2i).merge(r)
-		acc["has"] = true
-	for li in layer_tiles.size():
-		if is_layer_visible(li):
-			take.call((layer_tiles[li] as TileMapLayer).get_used_rect())
-	if collision != null and is_layer_visible(collision_index()):
-		take.call(collision.get_used_rect())
-	for e in ents_all():
-		var n := e as EntityNode
-		if n == null or n.asset == "" or not is_entity_shown(n):
+	var center := _parallax_center()
+	var visible_layers: Array[Dictionary] = []
+	var camera_bounds: Variant = null
+	for li in layer_count() + 1:
+		if not is_layer_visible(li):
 			continue
-		var r := n.rect()
-		var li: int = _layer_index_of(n.layer_id)
-		if li >= 0:
-			r = layer_xform(li) * r
-		# 格号归 GridSpace（三角拓扑的 x 是三角列，按格宽直除会低估一倍范围）
-		var c0: Vector2i = grid.cell_of_continuous(grid.to_continuous_grid(r.position))
-		var c1: Vector2i = grid.cell_of_continuous(grid.to_continuous_grid(r.end))
-		take.call(Rect2i(c0, Vector2i(maxi(1, c1.x - c0.x), maxi(1, c1.y - c0.y))))
-	var used: Rect2i = (acc["rect"] as Rect2i) if bool(acc["has"]) else Rect2i(0, 0, 10, 10)
-	cam_pos = grid.cell_center_px(Vector2i(used.get_center()))
+		var space := tile_grid_for_layer(li)
+		var used := _layer_node(li).get_used_rect()
+		if space.is_tri() and used.has_area():
+			var first := floori(used.position.x * 0.5)
+			var last := ceili(used.end.x * 0.5)
+			used = Rect2i(first, used.position.y, last - first, used.size.y)
+		var bounds: Variant = null
+		if used.has_area():
+			bounds = space.map_bounds(used)
+		for n: EntityNode in _layer_entities(li):
+			if is_entity_shown(n):
+				bounds = n.aabb() if bounds == null else (bounds as Rect2).merge(n.aabb())
+		if bounds == null:
+			continue
+		var layer := _layer_ents_or_collision(li)
+		var par := float(layer.get_meta("parallax", 1.0))
+		var rect := layer_xform(li) * (bounds as Rect2)
+		# 先还原到视差基准，避免连续 Home 随上次相机位置漂移。
+		rect.position -= (cam_pos - center) * (1.0 - par)
+		visible_layers.append({"rect": rect, "parallax": par})
+		if not is_zero_approx(par):
+			var focus := Rect2(center + (rect.position - center) / par, rect.size / par).abs()
+			camera_bounds = focus if camera_bounds == null else (camera_bounds as Rect2).merge(focus)
+	var fallback: Rect2 = grid.map_bounds(Rect2i(0, 0, 10, 10))
+	cam_pos = (camera_bounds as Rect2).get_center() if camera_bounds != null else fallback.get_center()
+	var extent := fallback.size * 0.5 if visible_layers.is_empty() else Vector2.ZERO
+	for row in visible_layers:
+		var rect: Rect2 = row.rect
+		rect.position -= center + (cam_pos - center) * float(row.parallax)
+		extent = extent.max(rect.position.abs()).max(rect.end.abs())
 	var vp := get_viewport_rect().size
-	# 视野拟合用地图像素包围盒（等距/六边/斜基 = 多边形包围盒，不是格子数×格宽）。
-	# used 是**格号**（三角拓扑 = 三角列），包围盒要按列号算，先折回平行四边形列。
-	var used_cols := Rect2i(used)
-	if grid.is_tri():
-		used_cols = Rect2i(int(floorf(used.position.x / 2.0)), used.position.y,
-			maxi(1, ceili(used.size.x / 2.0)), used.size.y)
-	var pb = grid.map_bounds(used_cols)
-	zoom = clampf(minf(vp.x / maxf(pb.size.x, 1.0), vp.y / maxf(pb.size.y, 1.0)) * 0.9, 0.5, 6.0)
+	zoom = clampf(0.45 * minf(vp.x / maxf(extent.x, 0.5), vp.y / maxf(extent.y, 0.5)), MIN_ZOOM, MAX_ZOOM)
 	_update_cam()
 
 # —— 选择实体 ——
@@ -874,16 +882,12 @@ func focus_entity_code(code: String) -> bool:
 	var n := entity_by_code(code)
 	if n == null or not is_instance_valid(n):
 		return false
-	cam_pos = _w_for(n as EntityNode)
-	_update_cam()
-	queue_redraw()
+	_focus_layer_point(_w_for(n), _layer_index_of(n.layer_id))
 	return true
 
-## 实例世界位置（视觉锚点，扣 sortAnchor）；与 canvas_draw._w 同口径
+## 实例世界位置（视觉锚点，扣 sortAnchor）。
 func _w_for(n: EntityNode) -> Vector2:
-	var li: int = _layer_index_of(n.layer_id)
-	var lp := n.position - n.sort_anchor()
-	return lp if li < 0 else to_layer_world(li, lp)
+	return to_layer_world(_layer_index_of(n.layer_id), n.position - n.sort_anchor())
 ## E1 临时选点：非空 = 画布处于「为引用字段挑目标」模式，只高亮不写数据。
 ## 目标码只在宿主点「确认」时才提交；取消/Esc 什么都不改（选中也不动）。
 # 选点信号由 canvas_input.gd 触发，画布只声明信号。
@@ -1098,15 +1102,15 @@ func cell_centroid_world(id: String) -> Vector2:
 func focus_cell_id(id: String) -> bool:
 	if id == "" or cell_graph().is_empty() or CellGraphScript.polygon_of(cell_graph(), id).is_empty():
 		return false
-	var target := cell_centroid_world(id)
-	var li := _layer_index_of(CellGraphScript.layer_of_cell(cell_graph(), id))
-	var root := _layer_ents_or_collision(li) if li >= 0 else null
+	_focus_layer_point(cell_centroid_world(id), _layer_index_of(CellGraphScript.layer_of_cell(cell_graph(), id)))
+	return true
+
+func _focus_layer_point(target: Vector2, li: int) -> void:
+	var root := _layer_ents_or_collision(li)
 	var par := float(root.get_meta("parallax", 1.0)) if root != null else 1.0
 	if not is_zero_approx(par):
 		cam_pos += (target - cam_pos) / par
 	_update_cam()
-	queue_redraw()
-	return true
 
 ## —— §7.4 格边引用（edge_ref）接入画布 ——
 ## 边身份由格拓扑推导（EdgeRef.canonical_edge：两端点排序后的代表边），不需要游戏侧声明键。
@@ -1397,7 +1401,7 @@ func layer_has_tiles(li: int) -> bool:
 	if _layer_has_tiles.has(li):
 		return bool(_layer_has_tiles[li])
 	var has: bool = not (_unresolved_tiles.get(layer_id(li), {}) as Dictionary).is_empty() \
-		or not (layer_tiles[li] as TileMapLayer).get_used_cells().is_empty()
+		or (layer_tiles[li] as TileMapLayer).get_used_rect().has_area()
 	_layer_has_tiles[li] = has
 	return has
 
@@ -1814,8 +1818,6 @@ func _layer_entities(li: int) -> Array:
 	return _layer_ops_ctrl._layer_entities(li)
 func _place_in_layer(n: EntityNode, li: int) -> void:
 	_layer_ops_ctrl._place_in_layer(n, li)
-func _layer_display_node(i: int) -> Node2D:
-	return _layer_ops_ctrl._layer_display_node(i)
 func set_layer_hidden(i: int, now_hidden: bool) -> void:
 	_layer_ops_ctrl.set_layer_hidden(i, now_hidden)
 	if _is_grid_layer(i):
