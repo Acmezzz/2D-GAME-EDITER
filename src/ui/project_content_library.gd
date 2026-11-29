@@ -118,24 +118,34 @@ func open() -> void:
 		var selected := list.get_selected_items()
 		copy.disabled = selected.is_empty() or not reusable.has(selected[0])
 		edit_selected.disabled = selected.is_empty()
+	var catalog := {}
 	var refill := func():
 		list.clear()
 		eligible.clear()
 		reusable.clear()
 		var kind: String = selected_kind.call()
-		for cid in Store.list_ids(manifest, kind):
-			var rd := Store.read_ex(manifest, kind, str(cid))
-			var label := str(rd.data.get("name", "")) if rd.status == "ok" else "[读取失败]"
-			var query := search.text.strip_edges().to_lower()
-			if not query.is_empty() and not (label + " " + cid).to_lower().contains(query):
+		if not catalog.has(kind):
+			var rows := []
+			for cid in Store.list_ids(manifest, kind):
+				var rd := Store.read_ex(manifest, kind, cid)
+				var label := str(rd.data.get("name", "")) if rd.status == "ok" else "[读取失败]"
+				var project_content: bool = rd.status == "ok" and rd.data.get("scope") == "project"
+				var title := "%s  %s" % [label, cid]
+				rows.append({"title": title, "search": title.to_lower(), "id": cid,
+					"copy": project_content and rd.data.get("fields") is Dictionary,
+					"play": project_content and rd.data.get("function") == kinds_data[kind].get("code")})
+			catalog[kind] = rows
+		var query := search.text.strip_edges().to_lower()
+		for row in catalog[kind]:
+			if query != "" and not row.search.contains(query):
 				continue
-			var idx := list.add_item("%s  %s" % [label, cid])
-			list.set_item_metadata(idx, cid)
-			if rd.status == "ok" and rd.data.get("scope") == "project" and rd.data.get("fields") is Dictionary:
+			var idx := list.add_item(row.title)
+			list.set_item_metadata(idx, row.id)
+			if row.copy:
 				reusable[idx] = true
-			if rd.status == "ok" and rd.data.get("scope") == "project" and rd.data.get("function") == kinds_data[kind].get("code"):
+			if row.play:
 				eligible[idx] = true
-			if kind == _last_kind and cid == _last_id:
+			if kind == _last_kind and row.id == _last_id:
 				list.select(idx)
 		result.text = ("%d 条内容" % list.item_count) if list.item_count > 0 else \
 			("没有匹配的内容，试试另一个关键词。" if search.text.strip_edges() != "" else "该类型还没有内容，点击「新建」。")

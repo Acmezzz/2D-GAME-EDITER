@@ -659,7 +659,7 @@ func run():
 	check(routes[0].get("ADRP") == "EXIT" and not routes[1].has("ADRP"), "scene selection stores the door on only the selected branch")
 	var staged_frame := saved.duplicate(true)
 	staged_frame.fields["CAPT"] = "Staged frame"
-	ce.stage_clone("campaign", "project-acceptance", staged_frame, "")
+	ce.stage_clone("campaign", "project-acceptance", staged_frame)
 	press(pop, "游戏演出画面…")
 	var sample_pop: PopupPanel = collect(app, "PopupPanel").filter(func(p): return p.visible).back()
 	select_metadata(sample_pop.find_child("TimelineGamePreviewViewport", true, false), "portrait")
@@ -1299,7 +1299,7 @@ func run():
 	canvas.cam_pos = Vector2(64, 40)
 	canvas.zoom = 2.0
 	var workbench = app.project_shell.content_editor
-	workbench.stage_clone("ending", "preview-only", {"function": "ENDS", "fields": {"MESG": "Preview overlay"}}, "")
+	workbench.stage_clone("ending", "preview-only", {"function": "ENDS", "fields": {"MESG": "Preview overlay"}})
 	var platform_path := Maps.path_for(manifest, "platform")
 	var room_before := FileAccess.get_sha256(platform_path)
 	var manifest_before := FileAccess.get_sha256(path)
@@ -1376,7 +1376,7 @@ func run():
 	var source_hash := FileAccess.get_sha256(Maps.path_for(manifest, "platform"))
 	var copy_hash := FileAccess.get_sha256(Maps.path_for(manifest, "platform_reuse"))
 	var world_manifest_hash := FileAccess.get_sha256(path)
-	workbench.stage_clone("ending", "preview-only", {"function": "ENDS", "fields": {"MESG": "Preview overlay"}}, "")
+	workbench.stage_clone("ending", "preview-only", {"function": "ENDS", "fields": {"MESG": "Preview overlay"}})
 	press(pop, "适合窗口")
 	var world_camera: Dictionary = world_surface.camera()
 	press(pop, "游戏实景预览…")
@@ -1593,6 +1593,7 @@ func run():
 	await author_transformed_terrain(app, manifest)
 	await author_collision_batch(app, manifest)
 	await author_brush_undo(app, manifest)
+	await author_filtered_content_library(app, manifest)
 	await author_long_timeline(app, manifest)
 	await author_side_view_parallax(app, manifest)
 	await author_signal_room(app, project + "-signal")
@@ -1895,6 +1896,49 @@ func author_brush_undo(app, manifest: Dictionary) -> void:
 	var overlap := canvas.to_layer_world(0, local)
 	check(zone.contains_point(local) and neighbor.contains_point(local) and canvas._entity_hit_on(0, overlap) == neighbor,
 		"the above segment wins over y-sort even at large coordinates")
+
+func author_filtered_content_library(app, manifest: Dictionary) -> void:
+	var name_ := "content-library-regression"
+	var map := Maps.new_map(name_, 8, 8)
+	map.objects = [{"asset": "switch", "code": "LIBA", "x": 2, "y": 2, "layer": map.meta.layers[0].id}]
+	check(Maps.write(manifest, name_, map), "create the content library regression map")
+	await app._load_map_file(Maps.path_for(manifest, name_))
+	app._set_mode("content")
+	var editor = app.project_shell.content_editor
+	editor.select_inst("LIBA")
+	var cid := "unbound-library-regression"
+	editor.stage_clone("reaction", cid, {"name": "Unbound test", "function": "REAC", "fields": {}})
+	editor._form._open_lib(0)
+	var popup := _visible_popup(app)
+	var list: ItemList = collect(popup, "ItemList").front()
+	var filter: LineEdit = collect(popup, "LineEdit").front()
+	for i in list.item_count:
+		if list.get_item_metadata(i) == cid:
+			list.select(i)
+			list.item_selected.emit(i)
+			break
+	check(not list.get_selected_items().is_empty(), "the staged content is selectable")
+	filter.text = "no matches for this search"
+	filter.text_changed.emit(filter.text)
+	press(popup, "复用")
+	check(popup.visible and list.item_count == 0 and editor._current_fns()[0].get("content", "") == "",
+		"a filtered-out item cannot be reused through its previous selection")
+	filter.text = cid
+	filter.text_changed.emit(filter.text)
+	check(list.item_count == 1, "the staged item is visible when filtered by ID")
+	list.select(0)
+	press(popup, "删除…")
+	var dialogs := collect(app, "ConfirmationDialog").filter(func(dialog): return dialog.visible)
+	check(dialogs.size() == 1, "deleting staged content asks for confirmation")
+	if dialogs.size() == 1:
+		var dialog: ConfirmationDialog = dialogs[0]
+		dialog.confirmed.emit()
+		dialog.hide()
+		await process_frame
+		await process_frame
+		check(editor.read_content_staged("reaction", cid).is_empty(), "deletion clears an unpublished library item")
+	if is_instance_valid(popup):
+		popup.hide()
 
 func author_transformed_terrain(app, manifest: Dictionary) -> void:
 	await app._load_map_file(Maps.path_for(manifest, "platform"))

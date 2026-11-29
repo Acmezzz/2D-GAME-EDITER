@@ -364,7 +364,7 @@ static func remap_row(row: Dictionary, instance_map: Dictionary, content_map: Di
 	var props: Dictionary = out.get("props", {}) if out.get("props", {}) is Dictionary else {}
 	var fdecls: Array = ad.get("fields", []) if ad.get("fields", []) is Array else []
 	_remap_props(manifest, props, fdecls, str(out.get("code", "")), instance_map, cross_code,
-		source_codes, conflicts, target_code, source_key, 0, spatial_refs)
+		source_codes, conflicts, target_code, source_key, content_map, 0, spatial_refs)
 	# 功能绑定：内容跳转换成副本；未知键原样保留
 	var fns: Array = out.get("functions", []) if out.get("functions", []) is Array else []
 	for i in fns.size():
@@ -383,7 +383,7 @@ static func remap_row(row: Dictionary, instance_map: Dictionary, content_map: Di
 
 static func _remap_props(manifest: Dictionary, values: Dictionary, fields: Array, owner: String,
 		instance_map: Dictionary, cross_code: String, source_codes: Dictionary, conflicts: Variant,
-		target_code: String, source_key: String, depth := 0,
+		target_code: String, source_key: String, content_map: Dictionary, depth := 0,
 		spatial_refs := {}) -> void:
 	if depth > 8:
 		return
@@ -397,15 +397,20 @@ static func _remap_props(manifest: Dictionary, values: Dictionary, fields: Array
 			if spatial_refs.has("scoped_ids") and field.get("contentMapContext") == "inherit":
 				_remap_scoped_link(field, id, values, fields, "", desc, source_key,
 					target_code, spatial_refs, {})
+		elif desc.kind == "content":
+			var ids: Dictionary = content_map.get(desc.filter.fn, {})
+			var value = values.get(id, field.get("default"))
+			if _touches(value, ids):
+				values[id] = _swap(value, ids)
 		for scope in RefFields.nested_scopes(manifest, field, values.get(id)):
 			var path := "%s.%s#%d" % [owner, id, scope.path[0]]
 			if scope.path.size() == 2:
-				_remap_field_map(manifest, scope.values, scope.decls, instance_map, {}, cross_code,
+				_remap_field_map(manifest, scope.values, scope.decls, instance_map, content_map, cross_code,
 					source_codes, conflicts if conflicts is Array else [], path, target_code,
 					source_key, "", depth + 1, spatial_refs)
 			else:
 				_remap_props(manifest, scope.values, scope.decls, path, instance_map, cross_code,
-					source_codes, conflicts, target_code, source_key, depth + 1, spatial_refs)
+					source_codes, conflicts, target_code, source_key, content_map, depth + 1, spatial_refs)
 	_remap_object_refs(values, fields, instance_map, target_code, cross_code,
 		source_key, false, spatial_refs)
 	_remap_entity_ref_fields(values, fields, owner, instance_map, cross_code, source_codes,
@@ -502,7 +507,7 @@ static func _remap_field_map(manifest: Dictionary, values, decls: Array, instanc
 			# 多值列表只命中一部分时不能整组改判：列表里同时有本图与组外引用，
 			# 一个 mapField 表达不了两个归属——保留原值并报冲突（V4 P1）。
 			if pair_key != "":
-				if (not cell or cross_code != "") and not _all_in(v, id_map):
+				if source_key != target_code and not _all_in(v, id_map):
 					conflicts.append({"kind": "ref_pair_partial", "id": owner,
 						"message": "内容 %s 的字段 %s 是混合引用（部分在本图/部分指向别的图），配对地图字段 %s 无法同时表示：请拆分或取消" % [
 							owner, str(f.get("id", "")), pair]})

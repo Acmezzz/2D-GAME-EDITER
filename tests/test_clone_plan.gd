@@ -170,11 +170,12 @@ func test_in_group_pair_uses_target_map() -> void:
 func test_content_clone_independent() -> void:
 	_wipe()
 	var m := _manifest()
+	m.assets[0].fields.append({"id": "dialogue", "kind": "choice", "source": "content:dlg"})
 	var mdir := TMP.path_join("content")
 	DirAccess.make_dir_recursive_absolute(mdir)
 	ok(ContentStore.write(m, "dlg", "CID1", {"name": "原台词", "function": "FN01",
 		"fields": {"F001": "你好", "F002": "BBBB", "F003": "SRC1"}}), "源内容写入")
-	var A := {"code": "AAAA", "asset": "door", "props": {},
+	var A := {"code": "AAAA", "asset": "door", "props": {"dialogue": "CID1", "NOTE": "CID1"},
 		"functions": [{"fn": "FN01", "content": "CID1", "name": "对白"}]}
 	var B := {"code": "BBBB", "asset": "door"}
 	var plan: Dictionary = ClonePlan.build(
@@ -198,7 +199,24 @@ func test_content_clone_independent() -> void:
 	# 实例行里的功能绑定换成新内容 ID
 	var a2: Dictionary = (plan.map_patch.objects as Array)[0]
 	eq(str((a2.functions as Array)[0].content), new_cid, "行绑定内容换成副本 ID")
+	eq(a2.props, {"dialogue": new_cid, "NOTE": "CID1"}, "实例的内容引用随副本走，普通文本不变")
 	_wipe()
+
+func test_same_map_clone_accepts_mixed_paired_targets() -> void:
+	var m := _manifest()
+	m.functions[0].fields.append({"id": "team", "code": "TEAM", "kind": "choice",
+		"source": "entity_inst:door", "multiple": true, "mapField": "WMAP"})
+	var rows := [{"asset": "door", "code": "AAAA", "functions": [{"fn": "FN01", "content": "team"}]},
+		{"asset": "door", "code": "BBBB"}]
+	var source := {"manifest": m, "data": {"meta": {"code": "SRC1"}, "objects": rows}}
+	var staged := {ClonePlan.content_key("dlg", "team"): {"fields": {"TEAM": ["AAAA", "BBBB"], "F003": "SRC1"}}}
+	var selection := PackedStringArray(["AAAA"])
+	var same := ClonePlan.build(source, source, selection, false, staged)
+	eq(same.status, "ok", "同图复制可以保留未复制的同图目标")
+	eq(same.pending_contents[0].data.fields, {"TEAM": [same.instance_map.AAAA, "BBBB"], "F003": "SRC1"},
+		"只重映射被复制的目标")
+	var cross := ClonePlan.build(source, {"meta": {"code": "DST1"}}, selection, false, staged)
+	eq(cross.status, "conflict", "跨图时一个配对地图字段不能表示两张图")
 
 func test_condition_parameters_keep_content_and_asset_dependencies() -> void:
 	_wipe()

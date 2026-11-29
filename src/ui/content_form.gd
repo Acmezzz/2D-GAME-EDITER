@@ -7,8 +7,8 @@ extends RefCounted
 ##                          切面板时 _set_mode 先 commit() 冲刷，别让用户输入凭空消失。
 ##   **已有文件的工作副本** —— 已落盘内容的字段改动直接写回该内容文件（_content_write，
 ##                          带磁盘摘要基线，外部改过就 conflict）。
-##   **新绑定的暂存** —— 以 (功能 ID, 内容 ID) 寻址，记录数据、实例和文档归属。
-##                          正式地图提交按冻结计划逐条调用 flush_one 写入仍有绑定的内容。
+##   **新绑定的暂存** —— 以 (功能 ID, 内容 ID) 寻址，记录数据和文档归属。
+##                          正式提交冻结当前文档仍需发布的内容，再统一写入。
 ##
 ## 落盘责任划分：本模块只管「把值写进内容数据 / 暂存」；真正的地图写盘、历史轮转和提交日志
 ## 由 map_file.commit_document 与 MapStore/Recovery 负责——这里不直接写地图。
@@ -770,7 +770,7 @@ func _ensure_content(i: int) -> String:
 	var data := _blank_content(fn_id, new_id)
 	data["name"] = nm
 	# 暂存：只在内存登记，等正式提交再写（staged）
-	_staged_put(fn_id, new_id, {"fn_id": fn_id, "data": data, "ent": spr.code, "doc": app._map_file_ctrl.document_key()})
+	_staged_put(fn_id, new_id, {"data": data, "doc": app._map_file_ctrl.document_key()})
 	app._set_status(" 新内容 %s 已暂存：Ctrl+S 或试玩时落盘" % new_id)
 	fns = fns.duplicate(true)
 	(fns[i] as Dictionary)["content"] = new_id
@@ -781,7 +781,7 @@ func _ensure_content(i: int) -> String:
 		_form_id_edit.text = new_id
 	return new_id
 
-## 暂存内容：{"fn_id\u0001content_id": {fn_id, cid, data, ent, doc}}。
+## 暂存内容按功能和内容 ID 寻址。
 ## 键必须含功能 ID——多个功能目录下可以存在同名 cid，
 ## 只按裸 cid 索引会读到/覆盖另一份内容（V4 P0-6）。
 ## doc（R02 工作副本归属）= 项目根|地图码：冲刷只写当前文档（地图）的条目，
@@ -852,25 +852,16 @@ func staged_rows_for_current_doc() -> Array:
 		var st: Dictionary = _staged[key]
 		if str(st.get("doc", "")) != doc:
 			continue
-		var cid := str(st.get("cid", ""))
-		if cid == "":
-			cid = str(key) if not str(key).contains("\u0001") else str(key).split("\u0001")[1]
-		out.append({"fn_id": str(st.get("fn_id", "")), "cid": cid,
-			"data": (st.get("data", {}) as Dictionary).duplicate(true),
+		out.append({"fn_id": st.fn_id, "cid": st.cid, "data": st.data.duplicate(true),
 			"requires_binding": st.get("requires_binding", true),
 			"expect_absent": st.get("expect_absent", true), "baseline": st.get("baseline", "")})
 	return out
 
-## 当前文档的暂存内容 {内容ID: data}：整图复制要把未落盘的绑定内容一起带进副本
-## （只读磁盘副本会把这些内容判成缺失/丢内容，V4 P1）。键只用内容 ID——ClonePlan 按
-## 绑定行里的 content 值查表，与功能 id 无关。
+## 整图复制优先读取当前文档的暂存内容，以功能 ID 和内容 ID 为联合键。
 func staged_data_by_key() -> Dictionary:
 	var out := {}
 	for row in staged_rows_for_current_doc():
-		var cid := str(row.get("cid", ""))
-		var dat = row.get("data", null)
-		if cid != "" and dat is Dictionary:
-			out[_staged_key(str(row.fn_id), cid)] = (dat as Dictionary).duplicate(true)
+		out[_staged_key(row.fn_id, row.cid)] = row.data
 	return out
 
 ## 当前文档是否有暂存内容。
@@ -895,6 +886,14 @@ func drop_staged_for_doc(doc: String) -> int:
 ## 草稿恢复：把待提交内容载荷重新暂存（R03）。绑定还在的才收，返回收下的条数。
 func restage_rows(rows: Array) -> int:
 	var doc: String = app._map_file_ctrl.document_key()
+	var map_ready := _map_ready()
+	var bindings := {}
+	if map_ready:
+		for entity in host._entities():
+			if entity.code != "":
+				for binding in entity.fns:
+					if binding is Dictionary:
+						bindings[[binding.get("fn"), binding.get("content")]] = true
 	var n := 0
 	for row in rows:
 		if not (row is Dictionary):
@@ -910,32 +909,18 @@ func restage_rows(rows: Array) -> int:
 		var fn_code := FunctionDecls.fn_code(manifest, fn_id)
 		if fn_code.is_empty():
 			continue
-		var ent := ""
-		if _map_ready():
-			for e0 in host._entities():
-				var r0: Dictionary = e0
-				for f0 in (r0.get("fns", []) as Array):
-					if f0 is Dictionary and f0.get("fn") == fn_code and f0.get("content") == cid:
-						ent = str(r0.get("code", ""))
-						break
-				if ent != "":
-					break
-		if ent == "" and _map_ready() and r.get("requires_binding", true):
-			continue   # 绑定不在恢复后的画布上：这条不收（写盘只会造孤儿文件）
-		_staged_put(fn_id, cid, {"fn_id": fn_id, "data": dat,
-			"ent": ent, "doc": doc, "expect_absent": r.get("expect_absent", true),
+		if map_ready and r.get("requires_binding", true) and not bindings.has([fn_code, cid]):
+			continue
+		_staged_put(fn_id, cid, {"data": dat, "doc": doc, "expect_absent": r.get("expect_absent", true),
 			"baseline": r.get("baseline", ""), "requires_binding": r.get("requires_binding", true)})
 		n += 1
 	return n
 
-## 复制粘贴产生的暂存（R12）：粘贴路径不再当场写盘——新内容随正式提交
-## （Ctrl+S / 试玩）才落盘；撤销恢复地图后绑定消失，R02 的绑定复核就地丢弃，
-## 不再留下孤儿内容文件。ent = 拥有该内容的副本实例码（复核身份）。
-func stage_clone(fn_id: String, cid: String, data: Dictionary, ent: String) -> void:
+## 粘贴时暂存副本，有绑定的内容随地图保存。
+func stage_clone(fn_id: String, cid: String, data: Dictionary) -> void:
 	if fn_id == "" or cid == "" or _staged_get(fn_id, cid) != null:
 		return
-	_staged_put(fn_id, cid, {"fn_id": fn_id, "data": data,
-		"ent": ent, "doc": app._map_file_ctrl.document_key()})
+	_staged_put(fn_id, cid, {"data": data, "doc": app._map_file_ctrl.document_key()})
 
 ## 写盘失败：状态栏 + 徽章双重提示（红色徽章在右栏顶部，不依赖状态栏可见性）
 ## 不再一律甩「目录权限」——真实失败原因多半是身份码没生成或 kind 不合法。
@@ -1009,7 +994,9 @@ func _open_lib(i: int) -> void:
 	list.custom_minimum_size = Vector2(0, 200)
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.max_columns = 1
-	var picked := [""]
+	var picked := func() -> String:
+		var selected := list.get_selected_items()
+		return str(list.get_item_metadata(selected[0])) if not selected.is_empty() else ""
 	# 每行的 {cid, name}：筛选重填时名字从这份快照取（不逐项重读盘）
 	var rows: Array = []
 	for cid in ids:
@@ -1019,6 +1006,7 @@ func _open_lib(i: int) -> void:
 
 	var refill := func():
 		var q := str(filter.text).strip_edges().to_lower()
+		var previous: String = picked.call()
 		list.clear()
 		for r in rows:
 			var cid := str((r as Dictionary).get("cid", ""))
@@ -1027,6 +1015,8 @@ func _open_lib(i: int) -> void:
 				continue
 			var it := list.add_item((nm + "  ·  " + cid) if nm != "" else cid)
 			list.set_item_metadata(it, cid)
+			if cid == previous:
+				list.select(it)
 			if nm == "":
 				list.set_item_custom_fg_color(it, Th.TEXT_MUTE)
 
@@ -1037,13 +1027,14 @@ func _open_lib(i: int) -> void:
 	rename_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rename_row.add_child(rename_edit)
 	var on_rename := func():
-		if picked[0] == "":
+		var cid: String = picked.call()
+		if cid == "":
 			app._set_status(" 先选一条内容")
 			return
 		var nm := rename_edit.text.strip_edges()
-		if _rename_library_item(fn_id, picked[0], nm):
+		if _rename_library_item(fn_id, cid, nm):
 			for r in rows:
-				if str((r as Dictionary).get("cid", "")) == picked[0]:
+				if r.cid == cid:
 					(r as Dictionary)["name"] = nm
 			refill.call()
 	var rename_btn := Kit.button("改显示名", on_rename, "ghost")
@@ -1051,26 +1042,23 @@ func _open_lib(i: int) -> void:
 	rename_row.add_child(rename_btn)
 	# —— 删除（E3）：先跑 C3 引用检查；仍被引用或有未扫描文件时停在报告 ——
 	var on_del := func():
-		if picked[0] == "":
+		var gone: String = picked.call()
+		if gone == "":
 			app._set_status(" 先选一条内容")
 			return
-		var gone: String = picked[0]
-		if not await _delete_library_item(fn_id, gone):
+		if not await _delete_library_item(fn_id, gone) or not is_instance_valid(list):
 			return
-		var keep: Array = []
-		for r in rows:
-			if str((r as Dictionary).get("cid", "")) != gone:
-				keep.append(r)
-		rows.clear()
-		rows.append_array(keep)
-		picked[0] = ""
+		for index in rows.size():
+			if rows[index].cid == gone:
+				rows.remove_at(index)
+				break
 		refill.call()
 	var del_btn := Kit.button("删除…", on_del, "ghost")
 	del_btn.add_theme_color_override("font_color", Th.ERR)
 	del_btn.tooltip_text = "删除这条内容前先查实例与内容间引用；被引用时不会删"
 	rename_row.add_child(del_btn)
 	# C2：共享改绑——本实例改绑到选中的已有内容（沿用同一 ID），前显示受影响实例
-	var share_btn := Kit.button("共享改绑…", func(): _share_rebind(i, fn_id, picked[0]), "ghost")
+	var share_btn := Kit.button("共享改绑…", func(): _share_rebind(i, fn_id, picked.call()), "ghost")
 	share_btn.tooltip_text = "本实例直接引用选中内容，沿用同一 ID"
 	rename_row.add_child(share_btn)
 	body.add_child(rename_row)
@@ -1083,7 +1071,6 @@ func _open_lib(i: int) -> void:
 	body.add_child(Kit.field_row("新名字", name_edit, 56))
 	list.item_selected.connect(func(idx: int):
 		var cid := str(list.get_item_metadata(idx))
-		picked[0] = cid
 		var nm := ""
 		for r in rows:
 			if str((r as Dictionary).get("cid", "")) == cid:
@@ -1095,11 +1082,12 @@ func _open_lib(i: int) -> void:
 	var on_ok := func():
 		if not _form_binding_matches(i, target) or not commit() or not _form_binding_matches(i, target):
 			return
-		if picked[0] == "":
+		var cid: String = picked.call()
+		if cid == "":
 			app._set_status(" 先选一条内容")
 			return
 		pop.hide()
-		_duplicate_from_lib(fn_id, picked[0], name_edit.text, i)
+		_duplicate_from_lib(fn_id, cid, name_edit.text, i)
 	body.add_child(Kit.popup_buttons(on_ok, func(): pop.hide(), "复用", "取消"))
 	app._open_popup(pop)
 
@@ -1163,6 +1151,7 @@ func _share_rebind(i: int, fn_id: String, cid: String) -> void:
 		_write_fns(_current_spr(), fns2)
 		_rebuild_right()
 		app._set_status(" 已改绑到共享内容 " + cid)
+		pop.hide()
 	body.add_child(Kit.popup_buttons(go, func(): pop.hide(), "改绑", "取消"))
 	app._open_popup(pop)
 
@@ -1242,6 +1231,7 @@ func _delete_library_item(fn_id: String, cid: String) -> bool:
 	if not bool(rm.get("ok", false)):
 		app._set_status(" 删除失败：%s（%s/%s）" % [str(rm.get("error", "未知原因")), fn_id, cid])
 		return false
+	_staged_erase(fn_id, cid)
 	app._set_status(" 已删除内容：%s/%s%s" % [fn_id, cid,
 		"（快照在 content/%s/.history/%s.json.1）" % [fn_id, cid]
 		if bool(rm.get("backed_up", false)) else ""])
@@ -1283,7 +1273,7 @@ func _duplicate_from_lib(fn_id: String, old_id: String, new_name: String, bind_i
 		return
 	if str(fns[bind_index].get("fn", "")) != FunctionDecls.fn_code(manifest, fn_id):
 		return
-	_staged_put(fn_id, new_id, {"fn_id": fn_id, "data": data, "ent": spr.code, "doc": app._map_file_ctrl.document_key()})
+	_staged_put(fn_id, new_id, {"data": data, "doc": app._map_file_ctrl.document_key()})
 	fns[bind_index]["content"] = new_id
 	fns[bind_index]["name"] = nm
 	_selected_fn = bind_index

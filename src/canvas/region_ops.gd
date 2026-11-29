@@ -9,7 +9,6 @@ var cvs   # editor_canvas 宿主
 const MapFormat := preload("res://src/map/map_format.gd")
 const ClonePlan := preload("res://src/content/clone_plan.gd")
 const ContentStore := preload("res://src/content/content_store.gd")
-const FunctionDecls := preload("res://src/content/function_decl.gd")
 
 func _init(c) -> void:
 	cvs = c
@@ -615,29 +614,17 @@ func _paste_region(origin: Vector2i) -> void:
 			("；复制内容 %d 条（随保存落盘）" % n_new) if n_new > 0 else "", missed.size(), ", ".join(missed)])
 
 func stage_cloned_contents(plan: Dictionary) -> void:
-	var remapped: Array = plan.map_patch.objects
-	var ce = null
-	if cvs.app_host != null and cvs.app_host.project_shell != null \
-			and cvs.app_host.project_shell.content_editor != null:
-		ce = cvs.app_host.project_shell.content_editor
-	for pc in (plan.get("pending_contents", []) as Array):
-		var pd: Dictionary = pc
+	if cvs.app_host == null or cvs.app_host.project_shell == null:
+		return
+	var ce = cvs.app_host.project_shell.content_editor
+	if ce == null:
+		return
+	for pd in plan.pending_contents:
 		var existing := ContentStore.read_ex(cvs.manifest, pd.fn_id, pd.id)
-		var payload: Dictionary = pd.data.duplicate(true)
-		payload["id"] = pd.id
 		if existing.status == "ok" and (cvs._undo_history_ctrl.published_contents.has(ClonePlan.content_key(pd.fn_id, pd.id)) \
-				or existing.get("digest", "") == JSON.stringify(payload, "\t").sha256_text()):
+				or existing.digest == ContentStore.encode(pd.id, pd.data).sha256_text()):
 			continue
-		var owner := ""
-		for row in remapped:
-			var rf: Dictionary = row
-			for f in (rf.get("functions", []) as Array):
-				if f is Dictionary and f.get("content") == pd.id \
-						and FunctionDecls.fn_id_of(cvs.manifest, str(f.get("fn", ""))) == pd.fn_id:
-					owner = str(rf.get("code", ""))
-		if ce != null:
-			ce.stage_clone(str(pd.get("fn_id", "")), str(pd.get("id", "")),
-				pd.get("data", {}) as Dictionary, owner)
+		ce.stage_clone(pd.fn_id, pd.id, pd.data)
 
 ## 区域粘贴的层重映射（C2）：同图按 id 直配；跨图按**唯一**层名匹配，
 ## 名字重复或不匹配落最底层并记入 missed（末尾黄字提示，绝不猜）。

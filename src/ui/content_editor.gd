@@ -1070,8 +1070,8 @@ func drop_staged_for_doc(doc: String) -> int:
 func restage_rows(rows: Array) -> int:
 	return _form.restage_rows(rows)
 ## 复制粘贴产生的暂存（R12）：粘贴不落盘，随正式提交写入；撤销随绑定复核丢弃。
-func stage_clone(fn_id: String, cid: String, data: Dictionary, ent: String) -> void:
-	_form.stage_clone(fn_id, cid, data, ent)
+func stage_clone(fn_id: String, cid: String, data: Dictionary) -> void:
+	_form.stage_clone(fn_id, cid, data)
 
 func bound_staged_rows(map_data: Dictionary) -> Array:
 	return _form.bound_staged_rows(map_data)
