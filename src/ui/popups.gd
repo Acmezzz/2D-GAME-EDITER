@@ -88,7 +88,7 @@ func _open_shortcut_help() -> void:
 		["剪贴板", "Ctrl+C 复制 · Ctrl+V 粘贴 · Ctrl+X 剪切 · Ctrl+D 原位复制"],
 		["编辑", "Del 删除选中 · F 水平翻转 · R 旋转90° · [ ] 缩放步进 · 方向键 微调 1 格（Shift = 4 格）"],
 		["框选", "点状态栏「框选」开关后左键拖动框选；选中后可直接整组拖动"],
-		["文件", "Ctrl+S 保存 · Ctrl+N 新建 · Ctrl+O 打开"],
+		["文件", "Ctrl+S 保存 · Ctrl+N 新建地图 · Ctrl+O 浏览项目地图"],
 		["返回", "Esc 回到关卡视图 / 取消区域粘贴预览"],
 		["视图", "滚轮 缩放 · 中键/空格拖拽 平移 · Home 适应窗口 · = / - 缩放"],
 		["速查", "? 本速查"],
@@ -101,8 +101,8 @@ func _open_shortcut_help() -> void:
 		line.add_child(app.UiKitScript.wrap_label(str(r[1]), app.POPUP_BODY_W - 64))
 		shell.body.add_child(line)
 	shell.body.add_child(app.UiKitScript.hint_label(
-		"左键放置/涂刷、右键擦除；层下拉决定当前画笔，没有工具要选。" +
-		"新建/打开地图时填名字，不再在顶栏就地改名。",
+		"先选图层，再选瓦片、图片或实体。左键绘制或摆放，右键擦除。" +
+		"选中实体后可从画布下方进入内容编辑；外部地图文件从「文件」菜单导入。",
 		app.POPUP_BODY_W))
 	var close_btn: Button = app.UiKitScript.button("关闭", func(): pop.hide(), "primary")
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_END

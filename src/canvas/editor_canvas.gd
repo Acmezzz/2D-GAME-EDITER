@@ -8,6 +8,7 @@ extends Node2D
 
 signal modified
 signal cursor_info(text: String)
+signal action_hint(text: String)
 
 const CanvasSnapshot := preload("res://src/canvas/canvas_snapshot.gd")
 const K := preload("res://src/core/constants.gd")   # 共享常量统一在 core/constants.gd
@@ -784,7 +785,10 @@ func snap_anchor_px(unit: Vector2, p: Vector2) -> Vector2:
 
 # —— 涂刷/擦除（图层硬规则：瓦片/碰撞层禁盖章，实体层禁涂刷；笔刷 = 以 c 为基准的 brush_size×brush_size 格，偶数尺寸时 c 偏右下） ——
 func _hint(t: String) -> void:
-	cursor_info.emit(t)
+	action_hint.emit(t)
+
+func _report_cursor(cell: Vector2i) -> void:
+	cursor_info.emit("%d,%d" % [cell.x, cell.y])
 
 # —— 实例身份：4 位码（唯一身份：引用/重映射/连线全用它） ——
 ## 码出生时在本图活跃实例集内查重（撞码重摇），不查已删实例的历史码——

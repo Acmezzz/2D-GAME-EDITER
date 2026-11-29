@@ -528,10 +528,20 @@ func _rebuild_rows() -> void:
 	if ents.is_empty():
 		if all_n == 0:
 			_rows_box.add_child(Kit.empty_state("▦", "这张图没有实例",
-				"先在「关卡」视图摆放实体，再回来配置功能"))
+				"摆放实体后，可从画布直接进入它的内容。"))
+			_rows_box.add_child(Kit.button("去地图摆放实体", func():
+				app._set_mode("map")
+				if not app._in_project_view():
+					app._layout_ctrl.set_asset_category("entities")))
 		else:
 			_rows_box.add_child(Kit.empty_state("⌕", "筛选没有命中",
-				"清空上方筛选条件，或换一个关键词"))
+				"换个关键词，或查看当前地图的全部实例。"))
+			_rows_box.add_child(Kit.button("清除筛选", func():
+				_filter_text = ""
+				_filter_layer = ""
+				_filter_asset = ""
+				_filter_edit.clear()
+				_rebuild_rows()))
 		return
 	for row in ents:
 		var button := _build_row(row)
@@ -654,6 +664,7 @@ func _clear_all_for_empty() -> void:
 			c.queue_free()
 		_rows_box.add_child(Kit.empty_state("▦", "没有正在编辑的地图",
 			"可直接开项目内容库，或先新建地图再编辑实例"))
+		_rows_box.add_child(Kit.button("打开项目地图…", func(): app._nav_bars[0].open_map_browser()))
 	_r_name.text = "—"
 	_r_id.text = ""
 	_r_badge.visible = false
@@ -661,8 +672,7 @@ func _clear_all_for_empty() -> void:
 		for c in _r_body.get_children():
 			_r_body.remove_child(c)
 			c.queue_free()
-		_r_body.add_child(Kit.empty_state("◇", "先打开一张地图",
-			"顶栏地图下拉可切换地图"))
+		_r_body.add_child(Kit.empty_state("◇", "尚未选择实例", "打开地图后，此处会显示实例参数和内容。"))
 	_refresh_binding_graph()
 	if _preview != null:
 		_preview.refresh()

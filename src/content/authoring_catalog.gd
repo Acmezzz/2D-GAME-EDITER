@@ -31,6 +31,7 @@ static func functions(manifest: Dictionary, bindings: Array, map: Dictionary, tr
 			reason = "%s · %s" % [timings[trigger], reason]
 		out.append({"id": id, "name": decl.name, "code": code, "compatible": compatible,
 			"description": str(decl.get("description", "")), "reason": reason, "timings": timings,
+			"used": int(used.get(code, 0)),
 			"rank": (0 if compatible else 100) + (0 if used.has(code) else (1 if id in recent else 2))})
 	out.sort_custom(func(a, b):
 		return a.name.naturalnocasecmp_to(b.name) < 0 if a.rank == b.rank else a.rank < b.rank)

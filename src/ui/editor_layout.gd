@@ -29,6 +29,9 @@ var _grid_btn: Button
 var _world_region_btn: Button
 var _select_btn: Button
 var _snap_btn: Button
+var _fit_btn: Button
+var _palette_hint: Label
+var _browse_materials: Button
 ## 选中实体信息条（不做属性表单，只给类型名 / 内容状态 / 去内容编辑器）
 var _sel_bar: PanelContainer
 var _sel_name: Label
@@ -102,19 +105,24 @@ func _build_editor_ui() -> void:
 	empty_actions.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var map_count: int = app.MapStore.list_maps(app.manifest).size()
 	var empty: Control = app.UiKitScript.empty_state("", "%d 张项目地图" % map_count if map_count > 0 else "开始制作",
-		"打开项目中的地图继续制作，或直接进入内容和屏幕界面。")
+		"打开已有地图继续制作，或新建一张地图。" if map_count > 0 else
+		"从一张地图开始：画场景、摆实体，再给实体添加功能。")
 	empty.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	empty_actions.add_child(empty)
 	var start: HBoxContainer = app.UiKitScript.hbox(8)
 	start.alignment = BoxContainer.ALIGNMENT_CENTER
 	start.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var can_continue := false
 	if map_count > 0:
 		var recent: Array = app._prefs.get("authoring:" + app.cur_project_dir, {}).get("maps", [])
 		if not recent.is_empty() and recent[0] in app.MapStore.list_maps(app.manifest):
+			can_continue = true
 			start.add_child(app.UiKitScript.button("继续 " + str(recent[0]), func():
 				await app._map_file_ctrl.open_map_by_name(recent[0]), "primary"))
-		start.add_child(app.UiKitScript.button("浏览项目地图…", func(): _nav_bar.open_map_browser()))
-	start.add_child(app.UiKitScript.button("新建地图", func(): app._map_file_ctrl.on_new(), "primary"))
+		start.add_child(app.UiKitScript.button("打开项目地图…", func(): _nav_bar.open_map_browser(),
+			"plain" if can_continue else "primary"))
+	start.add_child(app.UiKitScript.button("新建地图…", func(): app._map_file_ctrl.on_new(),
+		"primary" if map_count == 0 else "plain"))
 	var content_actions: HBoxContainer = app.UiKitScript.hbox(8)
 	content_actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	content_actions.add_child(app.UiKitScript.button("项目内容…", func():
@@ -122,8 +130,8 @@ func _build_editor_ui() -> void:
 		app.project_shell.content_editor.open_project_library()))
 	content_actions.add_child(app.UiKitScript.button("屏幕界面…", func():
 		preload("res://src/ui/reference_view_library.gd").open(app, "", {"layout": true})))
-	empty_actions.add_child(content_actions)
 	empty_actions.add_child(start)
+	empty_actions.add_child(content_actions)
 	var review: Button = app.UiKitScript.button("查看 MCP 草稿…", func():
 		await preload("res://src/ui/mcp_draft_review.gd").open(app), "ghost")
 	review.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -150,6 +158,7 @@ func _build_editor_ui() -> void:
 	root.add_child(_build_status_bar())
 
 	app.canvas.cursor_info.connect(_on_cursor)
+	app.canvas.action_hint.connect(app._set_status)
 	app.canvas.modified.connect(_on_modified)
 	app.canvas.entity_selected.connect(app._on_entity_selected)
 	# E1 临时选点：画布点中候选 → 刷新确认条；确认按钮才提交
@@ -185,8 +194,9 @@ func _build_global_bar() -> PanelContainer:
 	map_menu.add_item("新建地图…", 1)
 	map_menu.add_item("从游戏生成地图…", 15)
 	map_menu.add_item("重新生成到新地图…", 16)
-	map_menu.add_item("打开地图文件…", 2)
-	map_menu.add_separator()
+	map_menu.add_item("打开项目地图…", 21)
+	map_menu.add_item("打开或导入地图文件…", 2)
+	map_menu.add_separator("当前地图")
 	map_menu.add_item("重命名地图…", 10)
 	map_menu.add_item("复制整张地图…", 11)
 	map_menu.add_item("另存并转换格空间…", 13)
@@ -195,10 +205,10 @@ func _build_global_bar() -> PanelContainer:
 	map_menu.add_item("批量替换瓦片…", 6)
 	map_menu.add_item("关卡游戏画面预览…", 14)
 	map_menu.add_item("实景设置出生点…", 22)
-	map_menu.add_separator()
+	map_menu.add_separator("选区工具")
 	map_menu.add_item("复制跨层选区选项…", 18)
 	map_menu.add_item("跨层搬动选项…", 19)
-	map_menu.add_separator()
+	map_menu.add_separator("项目")
 	map_menu.add_item("切换项目…", 20)
 	map_menu.id_pressed.connect(_on_map_menu_id)
 	_map_actions = [5, 6, 10, 11, 13, 18, 19]
@@ -293,6 +303,8 @@ func _on_map_menu_id(id: int) -> void:
 			MapGeneratorDialog.open(app, true)
 		20:
 			app._switch_project()
+		21:
+			_nav_bar.open_map_browser()
 
 func _world_region_options(moving: bool) -> void:
 	var cvs: EditorCanvas = app.canvas
@@ -376,7 +388,10 @@ func _build_palette_column() -> PanelContainer:
 		_palette_buttons[spec[0]] = button
 		asset_row.add_child(button)
 	v.add_child(asset_row)
-	v.add_child(app.UiKitScript.button("浏览 / 比较素材…", func(): app._palette_ctrl.open_browser(), "ghost"))
+	_browse_materials = app.UiKitScript.button("浏览素材库…", func(): app._palette_ctrl.open_browser(), "ghost")
+	v.add_child(_browse_materials)
+	_palette_hint = app.UiKitScript.hint_label("", 190)
+	v.add_child(_palette_hint)
 	_tile_back = app.UiKitScript.button("", func(): app._palette_ctrl.go_back(), "ghost")
 	_tile_back.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_tile_back.hide()
@@ -516,6 +531,9 @@ func _palette_empty_visible(list: ItemList, visible_now: bool) -> void:
 
 ## 瓦片图集 + 图片/实体统一摆放列表。切换不重建整个左栏，只替换列表内容。
 func set_asset_category(cat: String) -> void:
+	if cat != "tiles" and cat != app._palette_ctrl.current_category():
+		app.canvas.stamp_asset = ""
+		app.canvas.stamp_thumb = null
 	var kind := "tiles" if cat == "tiles" else "object"
 	app._editor_state_ctrl.set_brush(kind)
 	app._palette_ctrl.set_category(cat)
@@ -557,6 +575,9 @@ func _build_status_bar() -> PanelContainer:
 	_grid_btn.tooltip_text = "显示 / 隐藏网格"
 	_grid_btn.button_pressed = true
 	h.add_child(_grid_btn)
+	_fit_btn = app.UiKitScript.button("取景", func(): app.canvas._fit_view(), "ghost")
+	_fit_btn.tooltip_text = "把可见内容放进视野（Home）"
+	h.add_child(_fit_btn)
 	# 独立的状态指示：光标位置 / 当前工具 / 未保存标记
 	_meta_tool = app.UiKitScript.text_label("", app.UiThemeScript.TEXT_MUTE, app.UiThemeScript.FS_META)
 	_meta_tool.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -617,6 +638,7 @@ func _refresh_tool_meta() -> void:
 	if not app.map_loaded:
 		_meta_tool.text = ""
 		_meta_tool.tooltip_text = ""
+		_palette_hint.text = ""
 		return
 	var lt := _layer_type_of(app.canvas.active_layer)
 	var suffix := ""
@@ -624,10 +646,17 @@ func _refresh_tool_meta() -> void:
 		# 碰撞层没有涂抹尺寸的说法，真正要知道的是「这一笔画的是什么」
 		suffix = " · %s %s" % [_collision_type_label(app.canvas.collision_type),
 			_diagonal_shape_label(app.canvas.collision_shape)]
+		_palette_hint.text = ""
 	elif app.canvas.place_kind == "object":
-		suffix = " · 单击放置"
+		suffix = " · 选实体或图片" if app.canvas.stamp_asset == "" else " · " + app._scene_name(app.canvas.stamp_asset)
+		_palette_hint.text = "选实体或图片，再单击画布摆放。选中实体可编辑内容。"
 	else:
-		suffix = " · %d×%d 拖动涂" % [app.canvas.brush_size, app.canvas.brush_size]
+		suffix = " · 选瓦片" if app.canvas.paint_asset == "" else " · %s · %d×%d" % [
+			app._scene_name(app.canvas.paint_asset), app.canvas.brush_size, app.canvas.brush_size]
+		_palette_hint.text = "选瓦片后在画布拖动绘制；右键擦除。"
+	if app.canvas.world_region_mode or app.canvas.select_mode:
+		suffix = " · 跨层框选" if app.canvas.world_region_mode else " · 框选"
+		_palette_hint.text = "拖出选区后可移动或复制。退出框选后继续绘制。"
 	_meta_tool.text = "%s%s" % [app._layer_label(app.canvas.active_layer), suffix]
 	_meta_tool.tooltip_text = _meta_tool.text
 
@@ -645,8 +674,9 @@ func _diagonal_shape_label(s: String) -> String:
 func _refresh_view_toggles() -> void:
 	var blocked: bool = not app.map_loaded
 	_layer_ctrl.set_disabled(blocked)
-	for control in [_geometry_menu, _select_btn, _world_region_btn, _snap_btn, _grid_btn]:
+	for control in [_geometry_menu, _select_btn, _world_region_btn, _snap_btn, _grid_btn, _fit_btn, _browse_materials]:
 		control.disabled = blocked
+	_refresh_tool_meta()
 	for button in _palette_buttons.values():
 		button.disabled = blocked
 	if blocked:
@@ -662,7 +692,7 @@ func _refresh_view_toggles() -> void:
 	_layer_ctrl.refresh()
 	_refresh_sel_bar()
 
-## 选中实体信息条：类型名 + 内容状态 + 「在工作台编辑 →」。
+## 选中实体信息条：类型名、内容状态与编辑入口。
 ## 不做属性表单——参数属内容，归内容编辑器与资产目录。
 func _build_sel_bar() -> PanelContainer:
 	_sel_bar = PanelContainer.new()
@@ -690,7 +720,7 @@ func _build_sel_bar() -> PanelContainer:
 	_sel_eye.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
 	_sel_eye.tooltip_text = "隐藏 / 显示此实例（仅编辑器显示状态，游戏侧忽略；隐藏后点不中，再点一次恢复）"
 	h.add_child(_sel_eye)
-	var go: Button = app.UiKitScript.button("在工作台编辑 →", func(): app._set_mode("content"), "ghost")
+	var go: Button = app.UiKitScript.button("编辑实例内容 →", func(): app._set_mode("content"), "ghost")
 	go.tooltip_text = "去内容编辑器给这个实例挂功能（Enter 同效）"
 	go.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
 	h.add_child(go)

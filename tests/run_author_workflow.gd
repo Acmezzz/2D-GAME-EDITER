@@ -295,7 +295,7 @@ func author_reactions(ce) -> void:
 		return
 	select_metadata(inherited_options[0], "TUCH")
 	message_for_binding(ce._form_block, "entered")
-	press(ce.root, "+ 添加功能 …")
+	press(ce.root, "添加功能…")
 	var candidate: PopupPanel = _visible_popup(ce.app)
 	for list in collect(candidate, "ItemList"):
 		for i in list.item_count:

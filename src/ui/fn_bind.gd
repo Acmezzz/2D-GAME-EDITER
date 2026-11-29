@@ -65,15 +65,18 @@ func build_graph() -> Control:
 	var bar := HFlowContainer.new()
 	box.add_child(bar)
 	bar.add_child(Kit.section_label("功能编排"))
-	var add := Kit.button("+ 添加功能 …", func(): _open_candidates(-1), "plain")
+	var add := Kit.button("添加功能…", func(): _open_candidates(-1), "primary")
 	add.disabled = _function_index().is_empty()
+	if add.disabled:
+		add.tooltip_text = "游戏工程尚未声明可添加的功能。"
 	bar.add_child(add)
 	if _selected_fn in range(fns.size()):
 		var after := Kit.button("在 #%d 后插入…" % (_selected_fn + 1), func(): _open_candidates(_selected_fn), "ghost")
 		after.disabled = add.disabled
 		bar.add_child(after)
 	if fns.is_empty() and fields.is_empty():
-		box.add_child(Kit.empty_state("", "这个实例还没有功能", "点击「添加功能」开始编排。"))
+		box.add_child(Kit.empty_state("", "这个实例还没有功能", "游戏工程还没有提供功能。" if add.disabled else
+			"点「添加功能」选择游戏侧提供的动作，再填写内容。"))
 		return box
 
 	var filter := OptionButton.new()
@@ -115,7 +118,7 @@ func build_graph() -> Control:
 		box.add_child(tools)
 	else:
 		filter.free()
-	box.add_child(Kit.hint_label("默认按时机分组，也可以命名分组。点击节点在右侧编辑。", 220))
+	box.add_child(Kit.hint_label("点节点在右侧编辑。连线表示编排顺序，可横向滚动查看长编排。", 198))
 	var old_scroll := Vector2i.ZERO
 	if spr == _graph_instance and is_instance_valid(_graph_scroll):
 		old_scroll = Vector2i(_graph_scroll.scroll_horizontal, _graph_scroll.scroll_vertical)
@@ -133,13 +136,11 @@ func build_graph() -> Control:
 	if _binding_filter == "__all" and not fields.is_empty():
 		var parameters := _node_card("实例参数\n%d 个字段" % fields.size(), _pick_instance_values, _selected_fn < 0)
 		parameters.name = "InstanceParametersNode"
-		var config := _lane("实例配置")
-		config.add_child(parameters)
-		rows.add_child(config)
+		_lane(rows, "实例配置").add_child(parameters)
 	for key in lanes:
 		if _binding_filter != "__all" and key != _binding_filter:
 			continue
-		var lane := _lane(names[key])
+		var lane := _lane(rows, "%s · %d 项" % [names[key], lanes[key].size()])
 		lane.set_meta("lane", key)
 		for i in lanes[key]:
 			var entry := _build_fn_row(i, fns[i])
@@ -148,19 +149,18 @@ func build_graph() -> Control:
 			lane.add_child(entry)
 			if i == _selected_fn:
 				selected = entry
-		rows.add_child(lane)
 	scroll.set_deferred("scroll_horizontal", old_scroll.x)
 	scroll.set_deferred("scroll_vertical", old_scroll.y)
 	if selected != null:
 		_reveal_selected.call_deferred(scroll, selected)
 	return box
 
-func _lane(title: String) -> HBoxContainer:
+func _lane(rows: VBoxContainer, title: String) -> HBoxContainer:
+	var section := Kit.vbox(4)
+	rows.add_child(section)
+	section.add_child(Kit.clipped_label(title, Th.ACCENT_HI, Th.FS_SMALL))
 	var lane := Kit.hbox(0)
-	var label := Kit.clipped_label(title, Th.ACCENT_HI, Th.FS_SMALL)
-	label.custom_minimum_size.x = 106
-	lane.add_child(label)
-	lane.add_child(_link())
+	section.add_child(lane)
 	return lane
 
 func _link() -> Control:
@@ -320,16 +320,26 @@ func _open_candidates(after: int) -> void:
 	var popup: PopupPanel = shell.pop
 	var filter := LineEdit.new()
 	filter.placeholder_text = "功能名称、用途或 ID"
+	filter.clear_button_enabled = true
 	body.add_child(filter)
+	var library_scope := OptionButton.new()
+	for label in ["全部可添加功能", "本图已用", "最近添加"]:
+		library_scope.add_item(label)
+	body.add_child(library_scope)
 	var scope := CheckBox.new()
 	scope.text = "只看支持当前时机的功能"
 	scope.disabled = trigger == ""
 	scope.set_pressed_no_signal(trigger != "" and candidates.any(func(row): return row.compatible))
+	scope.visible = trigger != ""
 	body.add_child(scope)
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(500, 320)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(list)
+	var info := Kit.hint_label("", 480)
+	body.add_child(info)
+	var footer := Kit.popup_buttons(Callable(), popup.hide, "添加到编排")
+	var add := footer.get_child(-1) as Button
 	var choose := func():
 		var selected := list.get_selected_items()
 		if selected.is_empty() or spr != _current_spr():
@@ -346,6 +356,9 @@ func _open_candidates(after: int) -> void:
 		for item in candidates:
 			if scope.button_pressed and not item.compatible:
 				continue
+			if (library_scope.selected == 1 and item.used == 0) or \
+					(library_scope.selected == 2 and item.id not in _recent_functions):
+				continue
 			var summary := "%s · %s" % [item.name, item.reason]
 			if q != "" and q not in ("%s %s %s" % [summary, item.id, item.description]).to_lower():
 				continue
@@ -354,11 +367,18 @@ func _open_candidates(after: int) -> void:
 			list.set_item_metadata(n, item)
 		if list.item_count > 0:
 			list.select(0)
+		add.disabled = list.item_count == 0
+		info.text = "%d / %d 个可添加功能" % [list.item_count, candidates.size()]
+		if add.disabled:
+			info.text = "当前筛选没有可添加的功能；可查看全部可添加功能或清空搜索。" if not candidates.is_empty() else \
+				"没有可添加的功能。不可重复的功能已在此实例上。"
+	library_scope.item_selected.connect(func(_index: int): populate.call())
 	scope.toggled.connect(func(_on: bool): populate.call())
 	filter.text_changed.connect(func(_text: String): populate.call())
 	filter.text_submitted.connect(func(_text: String): choose.call())
 	list.item_activated.connect(func(_i: int): choose.call())
-	body.add_child(Kit.popup_buttons(choose, popup.hide, "插入功能"))
+	body.add_child(footer)
+	add.pressed.connect(choose)
 	populate.call()
 	app._open_popup(popup)
 	filter.grab_focus()

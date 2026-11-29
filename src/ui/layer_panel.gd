@@ -50,7 +50,7 @@ func set_disabled(disabled: bool) -> void:
 func refresh() -> void:
 	if _layer_btn == null:
 		return
-	_layer_btn.text = "层：%s  ▾" % app._layer_label(app.canvas.active_layer)
+	_layer_btn.text = "层：%s  ▾" % app._layer_label(app.canvas.active_layer) if app.map_loaded else "尚未打开地图"
 	if _layer_menu.visible:
 		_refresh_menu_rows()
 

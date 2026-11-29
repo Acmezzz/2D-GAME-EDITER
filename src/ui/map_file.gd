@@ -913,6 +913,8 @@ func load_map_file(p: String, expected_digest := "") -> void:
 	for lid in (data.get("tiles", {}) as Dictionary):
 		tcount += ((data.get("tiles", {}) as Dictionary)[lid] as Array).size()
 	var objs: Array = data.get("objects", [])
+	if tcount > 0 or not objs.is_empty() or not data.get("collision", []).is_empty():
+		app.canvas._fit_view()
 	app._set_status(" 已打开 %s（%d 瓦片 / %d 摆放物）" % [base, tcount, objs.size()])
 
 func _format_issues(issues: Array) -> String:

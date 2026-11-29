@@ -56,8 +56,8 @@ func _run() -> void:
 	var map_file = app._map_file_ctrl
 	await _dialog("06-map-list", func(): nav._switch_btn.pressed.emit())
 	await _dialog("07-map-settings", func(): app._map_btn.pressed.emit())
-	await _dialog("08-layer-menu", layout._toggle_layer_menu)
-	await _dialog("09-layer-manager", layout._open_layer_manager)
+	await _dialog("08-layer-menu", layout._layer_ctrl._toggle_layer_menu)
+	await _dialog("09-layer-manager", layout._layer_ctrl._open_layer_manager)
 	await _dialog("10-map-new", map_file.on_new)
 	await _dialog("11-map-open", map_file.on_open)
 	await _dialog("12-map-rename", map_file.on_rename)
@@ -107,11 +107,8 @@ func _run() -> void:
 	await _dialog("32-project-flow", ce._library._open_flow)
 	await _dialog("33-viewport-library", func(): preload("res://src/ui/viewport_library.gd").open(app))
 	await _dialog("34-reference-views", func(): preload("res://src/ui/reference_view_library.gd").open(app))
-	await _dialog("35-screen-layout", func(): preload("res://src/ui/reference_view_library.gd").open(app), false, "ViewLayoutMode")
-	if manifest.has("startup"):
-		await _dialog("36-startup", func(): layout._work_actions.startup.pressed.emit())
-	else:
-		_skip("36-startup", "该项目未声明启动入口")
+	await _dialog("35-screen-layout", func(): preload("res://src/ui/reference_view_library.gd").open(app, "", {"layout": true}))
+	await _dialog("36-check-and-play", func(): layout._work_actions.startup.pressed.emit())
 	await _dialog("37-project-events", func(): preload("res://src/ui/event_layers_dialog.gd").open(app))
 
 	var fn := ""
@@ -130,7 +127,7 @@ func _run() -> void:
 		if cid != "":
 			break
 	if cid != "":
-		await _dialog("38-content-fields", func(): ce._library._open_item(fn, cid))
+		await _dialog("38-content-fields", func(): ce._library.open_item(fn, cid))
 		if ce._steps.open_content(fn, cid):
 			await _shot("39-steps-list", ce._steps._steps_pop)
 			ce._steps._set_steps_view("timeline")
@@ -176,6 +173,8 @@ func _run() -> void:
 	else:
 		_skip("47-layer-grid-migration", "需要带瓦片的验收地图")
 		_skip("49-tile-replace", "需要带瓦片的验收地图")
+	await _dialog("50-map-browser", nav.open_map_browser)
+	await _dialog("51-material-browser", func(): app._palette_ctrl.open_browser())
 	var report := FileAccess.open(out.path_join("manifest.json"), FileAccess.WRITE)
 	report.store_string(JSON.stringify({"width": root.size.x, "height": root.size.y, "shots": shots}, "  "))
 	report.close()

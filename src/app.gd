@@ -328,6 +328,10 @@ func _shortcut_input(event: InputEvent) -> void:
 	if steps != null and steps.has_dock_focus(focus) and steps.undo_shortcut(event, focus):
 		get_viewport().set_input_as_handled()
 		return
+	if ctrl and k == KEY_O and not _nav_bars.is_empty():
+		_nav_bars[0].open_map_browser()
+		get_viewport().set_input_as_handled()
+		return
 	# —— 项目页（资产/内容/清单）接管：Esc 返回画布，Ctrl+S 保存当前视图 ——
 	# 放在输入框守卫之前：项目页的 Esc 语义是「离开项目页」，输入框也不该吞掉它；
 	# 其余键全部放行给视图内部的控件（表单/列表/搜索框）。
@@ -440,13 +444,9 @@ func _shortcut_input(event: InputEvent) -> void:
 			if canvas.duplicate_selected_at_offset(srcs, Vector2i(1, 0)):
 				get_viewport().set_input_as_handled()
 				return
-	# Ctrl+N/O 新建/打开
+	# Ctrl+N 新建地图
 	if ctrl and k == KEY_N:
 		_map_file_ctrl.on_new()
-		get_viewport().set_input_as_handled()
-		return
-	if ctrl and k == KEY_O:
-		_map_file_ctrl.on_open()
 		get_viewport().set_input_as_handled()
 		return
 	if k == KEY_ESCAPE and canvas.world_region_mode and not canvas._paste_mode:

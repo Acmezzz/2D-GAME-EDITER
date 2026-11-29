@@ -103,7 +103,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# 连续涂：PAINT 手势只从瓦片/碰撞按下起手，与层无关；同样补格路径
 				_paint_path(pos)
 		var c = cvs._active_cell(pos)
-		cvs.cursor_info.emit("%d,%d" % [c.x, c.y])
+		cvs._report_cursor(c)
 		# 阶段三：悬停只失效高亮。手势中每帧都要重画预览（跟手）；没手势时的纯悬停
 		# 只在「换格 / 进出框选组热区 / 位移 ≥ 2px」时重画——鼠标每次微动都付一整帧
 		# _draw（网格 + 实例叠加 + 连线）没有必要，2px 内的预览错位肉眼不可见。

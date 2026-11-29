@@ -25,8 +25,10 @@ static func open(app, view_id := "", jump := {}) -> void:
 		return
 	baseline = baseline.duplicate(true)
 	var rows: Array = baseline.duplicate(true)
-	var shell: Dictionary = app._popup_body("项目参考视图",
-		"拖动绘制热点，点击选中。热点可指向内容或项目支持的屏幕和地图；游戏决定如何显示参考图和响应点击。", true)
+	var screen := bool(jump.get("layout", false))
+	var shell: Dictionary = app._popup_body("屏幕界面" if screen else "项目参考视图",
+		"选择或新增一个画面，再在画布上拖出元素。选中元素后，在右侧设置样式、行为与画幅。" if screen else
+		"载入参考图片后在画布拖出热点；选择热点可以绑定内容、屏幕或地图。", true)
 	var pop: PopupPanel = shell.pop
 	var window: WeakRef = weakref(pop)
 	var body: VBoxContainer = shell.body
@@ -503,7 +505,7 @@ static func open(app, view_id := "", jump := {}) -> void:
 			return
 		app._set_status("已保存参考视图：" + str(prepared.view.view_id))
 		pop.hide()
-	body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存参考视图"))
+	body.add_child(Kit.popup_buttons(save, func(): pop.hide(), "保存屏幕界面" if screen else "保存参考视图"))
 	var element: String = jump.get("element", "")
 	var selected := preview.elements.find_custom(func(row): return row.id == element)
 	if selected >= 0:

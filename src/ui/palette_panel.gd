@@ -37,11 +37,12 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 	if not app.map_loaded:
 		app._set_status("先打开或新建一张地图，再选取要摆放的素材。")
 		return
-	var shell: Dictionary = app._popup_body("浏览素材", "选取后返回当前地图和图层。参照来源：" +
-		(reference_name if reference_name != "" else str(app.cur_map_name)))
+	var source := reference_name if reference_name != "" else str(app.cur_map_name)
+	var shell: Dictionary = app._popup_body("素材库", "按类别、标签、收藏或地图使用记录查找。当前层：" +
+		str(app._layer_label(app.canvas.active_layer)) + ("。参照：" + source if reference_name != "" else ""))
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
-	var controls := Kit.hbox(6)
+	var controls := HFlowContainer.new()
 	body.add_child(controls)
 	var category := OptionButton.new()
 	for label in ["全部类别", "瓦片", "图片", "实体"]:
@@ -49,7 +50,8 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 	category.select(["", "tiles", "images", "entities"].find(_place_category))
 	controls.add_child(category)
 	var used_only := CheckBox.new()
-	used_only.text = "只看参照图已用"
+	used_only.text = "参照图已用" if reference_name != "" else "本图已用"
+	used_only.tooltip_text = "只列出地图「%s」已经使用的素材。" % source
 	used_only.button_pressed = not reference_data.is_empty()
 	controls.add_child(used_only)
 	var favorites_only := CheckBox.new()
@@ -57,6 +59,7 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 	controls.add_child(favorites_only)
 	var search := LineEdit.new()
 	search.placeholder_text = "名称、类别、标签或 ID"
+	search.clear_button_enabled = true
 	body.add_child(search)
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(570, 320)
@@ -66,6 +69,8 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 	list.fixed_column_width = 130
 	list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	body.add_child(list)
+	var count := Kit.text_label("", UiTheme.TEXT_DIM, UiTheme.FS_SMALL)
+	body.add_child(count)
 	var hint := Kit.hint_label("", 540)
 	body.add_child(hint)
 	var used: Dictionary = app.canvas.asset_use_counts() if reference_data.is_empty() else Catalog.used_assets(reference_data)
@@ -93,19 +98,28 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 	var favorites: Array = prefs.get_or_add("assets", [])
 	var favorite := Kit.button("收藏 / 取消收藏", Callable(), "ghost")
 	body.add_child(favorite)
+	var footer := Kit.popup_buttons(Callable(), pop.hide, "在当前层使用")
+	var use := footer.get_child(-1) as Button
+	var layer_issue: String = app.asset_panel.canvas_use_issue()
+	if layer_issue != "":
+		body.add_child(Kit.hint_label(layer_issue, 540))
 	var thumbs: Dictionary = app._entity_thumbs()
 	var show := func(i: int):
 		var row: Dictionary = list.get_item_metadata(i)
 		var d: Dictionary = row.decl
+		favorite.text = "取消收藏" if row.id in favorites else "收藏所选素材"
 		hint.text = "%s · %s · %s%s" % [row.name, row.category, row.id,
 			" · 参照图已用 %d" % row.used if row.used > 0 else ""]
 		if d.has("size"):
 			hint.text += " · 尺寸 %s" % str(d.size)
 		if d.has("anchor"):
 			hint.text += " · 锚点 %s" % str(d.anchor)
-	var refill := func():
+	var selected_asset := func() -> String:
+		var selected := list.get_selected_items()
+		return list.get_item_metadata(selected[0]).id if not selected.is_empty() else ""
+	var refill := func(keep := ""):
 		list.clear()
-		hint.text = "没有匹配的素材，试试查看全部类别。"
+		hint.text = "没有匹配的素材。可切换到全部类别，或清空筛选。"
 		var q := search.text.strip_edges().to_lower()
 		for row in rows:
 			var d: Dictionary = row.decl
@@ -130,22 +144,29 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 			var n := list.add_item(("★ " if row.id in favorites else "") + row.name, icon)
 			list.set_item_tooltip(n, "%s · %s" % [row.category, row.id])
 			list.set_item_metadata(n, row)
+			if row.id == keep:
+				list.select(n)
+		count.text = "%d 项素材" % list.item_count
+		favorite.disabled = list.item_count == 0
+		use.disabled = favorite.disabled or layer_issue != ""
+		use.tooltip_text = layer_issue
 		if list.item_count > 0:
-			list.select(0)
-			show.call(0)
+			if list.get_selected_items().is_empty():
+				list.select(0)
+			show.call(list.get_selected_items()[0])
 	var choose := func():
 		var selected := list.get_selected_items()
-		if selected.is_empty():
+		if selected.is_empty() or use.disabled:
 			return
 		var row: Dictionary = list.get_item_metadata(selected[0])
 		pop.hide()
 		app.asset_panel._use_on_canvas(row.id)
-	search.text_changed.connect(func(_q: String): refill.call())
+	search.text_changed.connect(func(_q: String): refill.call(selected_asset.call()))
 	search.text_submitted.connect(func(_q: String): choose.call())
-	category.item_selected.connect(func(_i: int): refill.call())
-	used_only.toggled.connect(func(_on: bool): refill.call())
-	favorites_only.toggled.connect(func(_on: bool): refill.call())
-	label_picker.item_selected.connect(func(_i: int): refill.call())
+	category.item_selected.connect(func(_i: int): refill.call(selected_asset.call()))
+	used_only.toggled.connect(func(_on: bool): refill.call(selected_asset.call()))
+	favorites_only.toggled.connect(func(_on: bool): refill.call(selected_asset.call()))
+	label_picker.item_selected.connect(func(_i: int): refill.call(selected_asset.call()))
 	favorite.pressed.connect(func():
 		var selected := list.get_selected_items()
 		if selected.is_empty():
@@ -158,12 +179,14 @@ func open_browser(reference_data := {}, reference_name := "") -> void:
 			favorites.append(row.id)
 		app._save_prefs()
 		if favorites_only.button_pressed:
-			refill.call()
+			refill.call(row.id)
 		else:
-			list.set_item_text(i, ("★ " if row.id in favorites else "") + row.name))
+			list.set_item_text(i, ("★ " if row.id in favorites else "") + row.name)
+			show.call(i))
 	list.item_selected.connect(show)
 	list.item_activated.connect(func(_i: int): choose.call())
-	body.add_child(Kit.popup_buttons(choose, pop.hide, "在当前地图使用"))
+	body.add_child(footer)
+	use.pressed.connect(choose)
 	refill.call()
 	app._open_popup(pop)
 	search.grab_focus()

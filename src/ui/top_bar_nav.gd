@@ -14,6 +14,7 @@ var _switch_btn: Button
 var _switch_menu: PopupMenu
 var _mode_btns := {}
 var _mode_names := [["map", "关卡"], ["content", "内容"], ["asset", "资产"]]
+const QUICK_MAP_LIMIT := 8
 
 func _init(host) -> void:
 	app = host
@@ -21,7 +22,7 @@ func _init(host) -> void:
 
 func build() -> void:
 	_switch_btn = Kit.button("地图 ▾", Callable(), "plain")
-	_switch_btn.tooltip_text = "切换地图及地图工具"
+	_switch_btn.tooltip_text = "打开、切换地图（Ctrl+O 浏览项目地图）"
 	_switch_btn.custom_minimum_size = Vector2(144, 0)
 	_switch_btn.clip_text = true
 	_switch_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -52,8 +53,10 @@ func set_mode(mode: String) -> void:
 
 func refresh_map_label() -> void:
 	var map_name: String = app.cur_map_name if app.map_loaded else ""
-	_switch_btn.text = ("地图 ▾" if map_name == "" else map_name + "  ▾")
-	_switch_btn.tooltip_text = "切换地图及地图工具" if map_name == "" else "当前地图：" + map_name + "\n点击切换地图或打开地图工具"
+	var unsaved: bool = app.map_loaded and app.canvas.modified_flag
+	_switch_btn.text = "▾  " + ("地图" if map_name == "" else ("• " if unsaved else "") + map_name)
+	_switch_btn.tooltip_text = ("当前地图：" + map_name + ("（未保存）" if unsaved else "") + "\n" if map_name != "" else "") + \
+		"切换地图及地图工具（Ctrl+O 浏览项目地图）"
 
 func _on_mode(mode: String) -> void:
 	if _mode_btns[mode].button_pressed == false:
@@ -71,17 +74,31 @@ func _refresh_map_menu() -> void:
 	_switch_menu.clear()
 	_menu_binds.clear()
 	var names: Array = app.MapStore.list_maps(app.manifest)
+	_switch_menu.add_item("浏览项目地图…", _MENU_MAP_BROWSER)
+	_switch_menu.add_separator()
 	if not names.is_empty():
 		var codes: Dictionary = app.MapStore.name_to_code(app.manifest)
 		var drawings := EventLayers.drawing_codes(app.manifest)
-		for i in names.size():
-			var nm := str(names[i])
+		var prefs: Dictionary = app._prefs.get("authoring:" + app.cur_project_dir, {})
+		var recent: Array = prefs.get("maps", [])
+		var pinned: Array = prefs.get("pinned", [])
+		var quick: Array = names
+		if names.size() > QUICK_MAP_LIMIT:
+			quick = []
+			for nm in [app.cur_map_name] + names.filter(func(nm): return codes.get(nm, "") in pinned) + recent:
+				if nm in names and nm not in quick:
+					quick.append(nm)
+					if quick.size() == QUICK_MAP_LIMIT:
+						break
+		for nm in quick:
 			var code := str(codes.get(nm, ""))
-			_switch_menu.add_item(nm + " · 图组绘制层" if code in drawings else nm, i)
+			var caption := ("★ " if code in pinned else "") + str(nm)
+			_switch_menu.add_item(caption + (" · 图组绘制层" if code in drawings else ""), _menu_binds.size())
 			_menu_binds.append({"name": nm, "code": code})
 			if nm == app.cur_map_name:
-				_switch_menu.set_item_as_checkable(i, true)
-				_switch_menu.set_item_checked(i, true)
+				var index := _switch_menu.item_count - 1
+				_switch_menu.set_item_as_checkable(index, true)
+				_switch_menu.set_item_checked(index, true)
 	if app.map_loaded and app.cur_map_name not in names:
 		_switch_menu.add_check_item("%s（未保存）" % app.cur_map_name)
 		var working := _switch_menu.item_count - 1
@@ -89,10 +106,8 @@ func _refresh_map_menu() -> void:
 		_switch_menu.set_item_disabled(working, true)
 	elif names.is_empty():
 		_switch_menu.add_item("（还没有地图）")
-		_switch_menu.set_item_disabled(0, true)
+		_switch_menu.set_item_disabled(_switch_menu.item_count - 1, true)
 	_switch_menu.add_separator()
-	_switch_menu.add_item("浏览项目地图…", _MENU_MAP_BROWSER)
-	_switch_menu.add_item("刷新地图文件", _MENU_REFRESH_MAPS)
 	_switch_menu.add_item("编辑当前地图格图…", _MENU_CELL_GRAPH)
 	_switch_menu.set_item_disabled(_switch_menu.item_count - 1, not app.map_loaded)
 	_switch_menu.add_item("编辑项目世界布局…", _MENU_WORLD)
@@ -104,6 +119,7 @@ func _refresh_map_menu() -> void:
 			_switch_menu.add_item("选择图组叠加参照…", _MENU_GROUP_PREVIEW)
 	# 草稿恢复入口（A3）：只列真正有草稿的地图码，避免菜单变成大杂烩
 	_switch_menu.add_separator()
+	_switch_menu.add_item("刷新地图文件", _MENU_REFRESH_MAPS)
 	_switch_menu.add_item("查看 MCP 草稿…", _MENU_MCP_DRAFTS)
 	var draft_keys: Array = preload("res://src/map/recovery.gd").list_drafts(app.manifest)
 	if not draft_keys.is_empty():
@@ -120,19 +136,20 @@ const _MENU_MAP_BROWSER := 100007
 const _MENU_GROUP_PREVIEW := 100008
 
 func open_map_browser() -> void:
-	var shell: Dictionary = app._popup_body("项目地图", "继续近期地图，浏览与当前地图相连或共用图组的地图。")
+	var shell: Dictionary = app._popup_body("项目地图", "选择地图继续制作；常用地图可固定到地图菜单。")
 	var pop: PopupPanel = shell.pop
 	var body: VBoxContainer = shell.body
-	var scope := OptionButton.new()
-	for label in ["全部地图", "近期打开", "与当前地图有关", "已固定"]:
-		scope.add_item(label)
-	body.add_child(scope)
+	var scopes := HFlowContainer.new()
+	body.add_child(scopes)
 	var search := LineEdit.new()
 	search.placeholder_text = "地图名称或码"
+	search.clear_button_enabled = true
 	body.add_child(search)
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(480, 310)
 	body.add_child(list)
+	var hint := Kit.hint_label("", 440)
+	body.add_child(hint)
 	var names: Array = app.MapStore.list_maps(app.manifest)
 	var codes: Dictionary = app.MapStore.name_to_code(app.manifest)
 	var drawings := EventLayers.drawing_codes(app.manifest)
@@ -150,35 +167,62 @@ func open_map_browser() -> void:
 	var prefs: Dictionary = app._prefs.get_or_add(key, {})
 	var recent: Array = prefs.get("maps", [])
 	var pinned: Array = prefs.get_or_add("pinned", [])
-	var refill := func():
+	var state := {"scope": 0}
+	var selected := func() -> Dictionary:
+		var indices := list.get_selected_items()
+		return list.get_item_metadata(indices[0]) if not indices.is_empty() else {}
+	var pin := Kit.button("固定到地图菜单", Callable(), "ghost")
+	var materials := Kit.button("参照这张图的素材…", Callable(), "ghost")
+	var footer := Kit.popup_buttons(Callable(), pop.hide, "打开地图")
+	var open_btn := footer.get_child(-1) as Button
+	var sync_selection := func():
+		var row: Dictionary = selected.call()
+		pin.disabled = row.get("code", "") == ""
+		pin.text = "取消固定" if row.get("code", "") in pinned else "固定到地图菜单"
+		materials.disabled = row.is_empty() or not app.map_loaded
+		materials.tooltip_text = "先打开一张作为摆放目标的地图。" if not app.map_loaded else \
+			"在当前地图上使用所选地图用过的素材。"
+		open_btn.disabled = row.is_empty()
+	var all := names.duplicate()
+	all.sort_custom(func(a, b): return str(a).naturalnocasecmp_to(str(b)) < 0)
+	var refill := func(keep := ""):
 		list.clear()
-		var ordered := names.duplicate()
-		ordered.sort_custom(func(a, b): return str(a).naturalnocasecmp_to(str(b)) < 0)
-		if scope.selected == 1:
-			ordered = recent
+		var ordered := recent if state.scope == 1 else all
 		var q := search.text.strip_edges().to_lower()
 		for name_ in ordered:
 			if name_ not in names:
 				continue
 			var code: String = codes.get(name_, "")
-			if (scope.selected == 2 and code not in related) or (scope.selected == 3 and code not in pinned):
+			if (state.scope == 2 and code not in related) or (state.scope == 3 and code not in pinned):
 				continue
-			var caption: String = "%s%s · %s%s" % ["★ " if code in pinned else "", name_, code,
-				" · 图组绘制" if code in drawings else (" · 当前" if code == current and code != "" else "")]
+			var caption: String = ("★ " if code in pinned else "") + str(name_)
+			if code in drawings:
+				caption += " · 图组绘制"
+			if code != "" and code == current:
+				caption += " · 当前"
 			if q != "" and q not in caption.to_lower():
-				continue
+				if q not in code.to_lower():
+					continue
 			var i := list.add_item(caption)
+			list.set_item_tooltip(i, "%s · %s" % [name_, code] if code != "" else str(name_))
 			list.set_item_metadata(i, {"name": name_, "code": code})
-		if list.item_count > 0:
+			if name_ == keep or (keep == "" and code != "" and code == current):
+				list.select(i)
+		if list.item_count > 0 and list.get_selected_items().is_empty():
 			list.select(0)
-	var selected := func() -> Dictionary:
-		var indices := list.get_selected_items()
-		return list.get_item_metadata(indices[0]) if not indices.is_empty() else {}
+		list.ensure_current_is_visible.call_deferred()
+		hint.text = "%d / %d 张地图" % [list.item_count, names.size()]
+		if list.item_count == 0:
+			hint.text = "还没有保存的地图。可从文件菜单新建地图。" if names.is_empty() else \
+				"这个范围没有匹配的地图。可选「全部地图」或清空搜索。"
+		sync_selection.call()
 	var open := func():
 		var row: Dictionary = selected.call()
 		if row.is_empty():
 			return
 		pop.hide()
+		if app.map_loaded and row.name == app.cur_map_name:
+			return
 		if row.code in drawings:
 			await app._map_file_ctrl.open_event_drawing(row.code)
 		elif row.code != "":
@@ -187,7 +231,8 @@ func open_map_browser() -> void:
 			await app._map_file_ctrl.open_map_by_name(row.name)
 		_refresh_active_view()
 	var actions := Kit.hbox(6)
-	actions.add_child(Kit.button("固定 / 取消固定", func():
+	actions.add_child(pin)
+	pin.pressed.connect(func():
 		var row: Dictionary = selected.call()
 		if row.get("code", "") == "":
 			return
@@ -196,20 +241,31 @@ func open_map_browser() -> void:
 		else:
 			pinned.append(row.code)
 		app._save_prefs()
-		refill.call(), "ghost"))
-	actions.add_child(Kit.button("参照其素材…", func():
+		refill.call(row.name))
+	actions.add_child(materials)
+	materials.pressed.connect(func():
 		var row: Dictionary = selected.call()
 		if not row.is_empty():
 			pop.hide()
 			app._set_mode("map")
-			app._palette_ctrl.open_browser(app.MapStore.read(app.manifest, row.name), row.name), "ghost"))
+			if not app._in_project_view():
+				app._palette_ctrl.open_browser(app.MapStore.read(app.manifest, row.name), row.name))
 	body.add_child(actions)
-	body.add_child(Kit.popup_buttons(open, pop.hide, "打开地图"))
-	scope.item_selected.connect(func(_i: int): refill.call())
+	body.add_child(footer)
+	open_btn.pressed.connect(open)
+	var group := ButtonGroup.new()
+	for i in 4:
+		var tab := Kit.button(["全部地图", "近期打开", "关联地图", "已固定"][i], func():
+			state.scope = i
+			refill.call(), "toggle")
+		tab.button_group = group
+		tab.set_pressed_no_signal(i == 0)
+		tab.disabled = i == 2 and current == ""
+		scopes.add_child(tab)
 	search.text_changed.connect(func(_q: String): refill.call())
 	search.text_submitted.connect(func(_q: String): open.call())
 	list.item_activated.connect(func(_i: int): open.call())
-	scope.select(1 if not recent.is_empty() else 0)
+	list.item_selected.connect(func(_i: int): sync_selection.call())
 	refill.call()
 	app._open_popup(pop)
 	search.grab_focus()

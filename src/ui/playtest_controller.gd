@@ -187,14 +187,18 @@ func open_release_check() -> void:
 		actions.add_child(app.UiKitScript.button("当前地图试玩参数…", func():
 			pop.hide()
 			open_configuration.call_deferred(), "ghost"))
-	body.add_child(_check_label("检查读取正式文件；游戏侧动态行为请在试玩和发布包中确认。"))
+	body.add_child(_check_label("此处检查已保存的数据。请先保存工作副本，再来复查；运行效果用试玩确认。"))
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(620, 290)
 	body.add_child(list)
 	var info := _check_label("")
 	body.add_child(info)
+	var go := UiKitScript.button("定位选中问题", Callable(), "plain")
+	go.disabled = true
+	body.add_child(go)
 	var refresh := func():
 		list.clear()
+		go.disabled = true
 		preload("res://src/map/map_store.gd").invalidate_read_cache()
 		var checked := preload("res://src/project/project_data_check.gd").check(app.manifest)
 		var issues: Array = checked.get("issues", [])
@@ -203,7 +207,9 @@ func open_release_check() -> void:
 			var i := list.add_item(caption)
 			list.set_item_tooltip(i, caption)
 			list.set_item_metadata(i, issue)
-		info.text = "正式数据通过结构检查（%d 条提示）" % issues.size() if checked.get("valid", false) else "结构检查未通过。"
+		info.text = ("已保存的数据没有发现结构问题。" if issues.is_empty() else
+			"结构检查通过，有 %d 条提示。选中一条查看详情。" % issues.size()) if checked.get("valid", false) else \
+			"结构检查未通过。选中问题查看详情，双击可定位有编辑入口的问题。"
 	var locate := func(i: int):
 		var issue: Dictionary = list.get_item_metadata(i)
 		info.text = list.get_item_text(i)
@@ -253,7 +259,18 @@ func open_release_check() -> void:
 			app._set_mode("content")
 			app.project_shell.content_editor.select_inst(ref.code)
 	list.item_activated.connect(locate)
-	body.add_child(app.UiKitScript.popup_buttons(refresh, pop.hide, "检查已保存数据"))
+	list.item_selected.connect(func(i: int):
+		var issue: Dictionary = list.get_item_metadata(i)
+		var path: String = issue.path
+		info.text = list.get_item_text(i)
+		go.disabled = not (issue.has("function") and issue.has("content")) and not (
+			path.begins_with("views[") or path.get_slice(".", 0) in ["startup", "viewports", "eventLayers"]
+			or issue.has("map") or path.begins_with("maps.")))
+	go.pressed.connect(func():
+		var selected := list.get_selected_items()
+		if not selected.is_empty():
+			locate.call(selected[0]))
+	body.add_child(app.UiKitScript.popup_buttons(refresh, pop.hide, "重新检查", "关闭"))
 	app._open_popup(pop, Vector2i(720, 560))
 	refresh.call()
 

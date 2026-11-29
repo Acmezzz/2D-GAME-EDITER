@@ -376,13 +376,34 @@ func _add_config_section(sid: String) -> void:
 	if AssetDecl.placeable(manifest, sid) and not bool(d.get("disabled", false)):
 		var row := Kit.hbox(6)
 		var go := Kit.button("在地图上使用", func(): _use_on_canvas(sid), "plain")
-		go.tooltip_text = "切回关卡视图并把画布笔刷设成这个资产"
+		var reason := canvas_use_issue()
+		go.disabled = reason != ""
+		go.tooltip_text = reason if go.disabled else "切回关卡视图并把画布笔刷设成这个资产"
 		row.add_child(go)
 		box.add_child(row)
+
+func canvas_use_issue() -> String:
+	if not host.map_loaded:
+		return "请先打开或新建一张地图。"
+	var layer: int = host.canvas.active_layer
+	if layer == host.canvas.collision_index():
+		return "当前是碰撞层；请选择一层用于摆放或绘制。"
+	if not host.canvas.is_layer_visible(layer) or host.canvas.is_layer_locked(layer):
+		return "当前层已隐藏或锁定；请在图层菜单显示并解锁。"
+	if host.canvas.select_mode or host.canvas.world_region_mode:
+		return "请先退出框选，再在地图上使用素材。"
+	return ""
 
 ## E3：图鉴回画布——把所选资产设成画布笔刷（瓦片取第一条 palette 切片；实体/图片进入摆放模式）。
 func _use_on_canvas(sid: String) -> void:
 	if host == null or host.canvas == null:
+		return
+	var reason := canvas_use_issue()
+	if reason != "":
+		host._set_status(reason)
+		return
+	host._set_mode("map")
+	if host._in_project_view():
 		return
 	var d := AssetDecl.by_id(manifest, sid)
 	var kind := str(d.get("kind", ""))
@@ -394,16 +415,19 @@ func _use_on_canvas(sid: String) -> void:
 		host.canvas.paint_cell = cell
 		host.canvas.paint_asset = sid
 		host.canvas.stamp_thumb = null
-		host._editor_state_ctrl.set_brush("tiles")
-		host._editor_state_ctrl.sync_ui()
+		host._layout_ctrl.set_asset_category("tiles")
 		host._set_status("画布笔刷已设为瓦片资产 %s（切片 %d,%d）" % [AssetDecl.label(manifest, sid), cell.x, cell.y])
 	else:
+		host._layout_ctrl.set_asset_category("entities" if kind == "entity" else "images")
 		host.canvas.stamp_asset = sid
 		host.canvas.stamp_thumb = _asset_texture(d)
-		host._editor_state_ctrl.set_brush("object")
-		host._editor_state_ctrl.sync_ui()
+		for i in host.ent_list.item_count:
+			if host.ent_list.get_item_metadata(i) == sid:
+				host.ent_list.select(i)
+				host.ent_list.ensure_current_is_visible()
+				break
+		host._layout_ctrl._refresh_tool_meta()
 		host._set_status("画布笔刷已设为 %s：在画布上点一下即可摆放" % AssetDecl.label(manifest, sid))
-	host._set_mode("map")
 
 func _enable_asset(sid: String) -> void:
 	var candidate := manifest.duplicate(true)
