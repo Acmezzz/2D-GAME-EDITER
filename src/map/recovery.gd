@@ -9,6 +9,7 @@ extends RefCounted
 
 const DRAFT_DIR := "editor/drafts"
 const PENDING_DIR := "editor/pending"
+const ProjectPath := preload("res://src/core/project_path.gd")
 
 static func _root(m: Dictionary) -> String:
 	return str(m.get("_dir", ""))
@@ -236,7 +237,9 @@ static func scan_pending(m: Dictionary) -> Array:
 		var manual := 0
 		var judged: Array = []
 		for e in entries:
-			if not (e is Dictionary):
+			if not e is Dictionary or not ProjectPath.contains(_root(m), str(e.get("path", ""))) \
+					or (e.get("op") == "rename" and not ProjectPath.contains(_root(m), str(e.get("from", "")))):
+				manual += 1
 				continue
 			var entry := e as Dictionary
 			var tgt := str(entry.get("path", ""))

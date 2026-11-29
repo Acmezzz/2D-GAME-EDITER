@@ -65,7 +65,7 @@
 | `functions` | dict \| array | 功能声明，见 2.5 |
 | `triggers` | dict \| array | 时机池，见 2.5.4。可为图组事件声明 `eventTargets` |
 | `collisionTypes` | dict \| array | 碰撞类型池，见 2.8：画布颜色和游戏侧解释标签 gameplay |
-| `contentDir` | string | 内容根目录（相对工程根），缺省 `content`；不允许 `..` 或绝对路径 |
+| `contentDir` | string | 内容根目录（相对工程根），缺省 `content`；不允许父目录段 `..`、绝对路径、盘符或 `res://` 等前缀 |
 | `playtest` | object | 可选。试玩面板声明驱动：`flags: [{id, name, arg}]`（勾选后启动参数**原样追加** arg）、`params: [{id, name, arg(含 %d), def, min, max}]`（数字参数，值 ≠ def 才追加）。值只存编辑器本地 prefs，键 = `<项目根>|<地图码>`。未声明 = 面板空态提示 |
 | `playtest.executable` | string | 可选。结构化启动：可执行文件路径，支持 `%projectpath%`/`%mapfile%`；配置后编辑器用 `OS.create_process()` **直接启动**，退出状态代表游戏本体 |
 | `playtest.args` | string[] | 可选。参数字符串数组，逐项替换 `%mapfile%`、`%projectpath%`（**不加引号**，空格路径由数组分段保证）。Godot 项目示例：`['--path', '%projectpath%', '--', '--map=%mapfile%']`。未配置可执行文件则不启用试玩 |
@@ -385,7 +385,7 @@ UTF-8 `map.json`（最多 64 MiB），再按通用协议写 `result.json`；此�
 | `id` | 是 | 非空且全清单唯一。**地图瓦片条目第 3 位写的就是它** |
 | `kind` | 是 | 恒 `"scene"` |
 | `shape` | 否（缺省 `tile`） | `"tile"`（图集批量）或 `"image"`（单张图片实例） |
-| `atlas` | tile 必填 | 相对工程根的 PNG 路径，不能含 `..` |
+| `atlas` | tile 必填 | 相对工程根的 PNG 路径，不允许父目录段或绝对路径 |
 | `cell` | 否 | 图集切片尺寸 `{w, h}`；可非正方形、可大于地图格。缺省用清单 `tileSize` |
 | `texture` | image 必填 | 单张图片路径 |
 | `editorSize` / `anchor` | 否 | image 的编辑器占位尺寸与锚点（同时是 y 排序基准） |
@@ -513,8 +513,8 @@ UTF-8 `map.json`（最多 64 MiB），再按通用协议写 `result.json`；此�
 | `name` | 否 | 显示名，缺省用 `id` |
 | `prefab` | 二者之一 | 相对工程根的 `.tscn` 路径；**游戏侧按此加载** |
 | `visual` | 二者之一 | 无 prefab 时的编辑器呈现：`{type: "rect"/"poly"/"path", mode: "rect", color, alpha, ...}`。两个键各管一件事：`type` 决定几何种类（缺省 `rect`，校验只查这个键；`poly`/`path` 另可声明 `closed`/`width`/`points`，见 §3.1）；`mode: "rect"` 决定**无贴图时画布是否画半透明矩形占位**（内置事件就靠它，见 §2.7）。没有 `sprite`/`none` 两种模式的实现（写了不生效）。`prefab` 与 `visual` 都没有 = 校验报错 |
-| `thumb` | 否 | 缩略图 PNG 路径；缺失时编辑器按 `visual` 声明画占位 |
-| `frames` | 否 | 帧动画贴图路径数组（按播放顺序）；编辑器画布按 8fps 循环**预览**（只确认帧序），游戏侧自定播放节奏。预览优先级：thumb > texture（image 资产）> frames 首帧 |
+| `thumb` | 否 | 相对工程根的缩略图 PNG 路径；未提供贴图时编辑器按 `visual` 声明画占位 |
+| `frames` | 否 | 相对工程根的帧动画贴图路径数组（按播放顺序）；摆放后的实体优先用可读的帧，画布按 8fps 循环**预览**，游戏侧自定播放节奏 |
 | `editorSize` | 否 | `[w,h]` **像素**，画布占位尺寸。缺省用 1 格（tileSize 尺寸） |
 | `sizeFields` | 否 | `["w","h"]`：尺寸写在实例 `props` 的这两个键里（格数），取代「按 id 硬编码矩形」 |
 | `role` | 否 | 连接语义：`portal` / `exit` / `landing` / `trigger`；见 2.6 |

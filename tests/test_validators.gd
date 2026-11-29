@@ -58,6 +58,17 @@ func test_bad_field_kind() -> void:
 	(fields[0] as Dictionary).erase("kind")
 	ok(_errs_of(m).size() >= 1, "字段缺 kind 报错")
 
+func test_asset_and_content_paths_stay_in_project() -> void:
+	var m := _good()
+	m.assets[0].atlas = "D:/shared/atlas.png"
+	m.assets[1].thumb = "../thumb.png"
+	m.assets[1].frames = ["assets/frame.png", "assets/.. /frame.png"]
+	m.assets.append({"id": "image", "kind": "scene", "shape": "image", "texture": "res://image.png"})
+	m.contentDir = "D:content"
+	var errors := _errs_of(m)
+	for path in ["assets[0].atlas", "assets[1].thumb", "assets[1].frames", "assets[2].texture", "contentDir"]:
+		ok(path in errors, "reject non-project path: " + path)
+
 func test_step_code_dup_within_pool() -> void:
 	var m := _good()
 	m["steps"] = {"s": {"name": "步", "code": "S111"}, "s2": {"name": "步2", "code": "S111"}}

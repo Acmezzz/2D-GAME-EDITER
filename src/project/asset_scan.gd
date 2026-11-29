@@ -54,7 +54,7 @@ static func _discover(root: String, folder: String, key: String, assets: Array,
 			asset["shape"] = "tile" if key == "atlas" else "image"
 		assets.append(asset)
 	for child in directory.get_directories():
-		if not child.begins_with("."):
+		if not child.begins_with(".") and not directory.is_link(child):
 			_discover(root, folder.path_join(child), key, assets, paths, codes)
 
 ## Removing the declaration while the file is discoverable would give it a new ID on reopen.

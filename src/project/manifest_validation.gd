@@ -18,6 +18,7 @@ const ProjectSlots := preload("res://src/project/project_content_slots.gd")
 const EventLayers := preload("res://src/project/event_layers.gd")
 const VisualStyles := preload("res://src/project/visual_styles.gd")
 const Numeric := preload("res://src/content/keyframe_curve.gd")
+const ProjectPath := preload("res://src/core/project_path.gd")
 
 ## input 字段类型白名单（与 field_widgets 一一对应）：新增类型必须同时有控件分支。
 const Keyframes := preload("res://src/content/keyframe_curve.gd")
@@ -69,7 +70,7 @@ static func _validate_top_level(data: Dictionary, issues: Array[Dictionary]) -> 
 		_add(issues, "error", "contentDir", "must be a string")
 	elif data.has("contentDir"):
 		var cd := str(data["contentDir"])
-		if cd != "" and (cd.begins_with("/") or cd.begins_with("\\") or cd.contains("..")):
+		if cd != "" and not ProjectPath.relative(cd):
 			_add(issues, "error", "contentDir", "must be a relative path without '..'")
 	for capability in ["directViewTargets", "directMapTargets"]:
 		if data.has(capability) and not data[capability] is bool:
@@ -343,6 +344,12 @@ static func _validate_assets(data: Dictionary, project_dir: String, issues: Arra
 			_add(issues, "error", path, "must be an object")
 			continue
 		var ad: Dictionary = a
+		var thumb = ad.get("thumb", "")
+		if not thumb is String or (thumb != "" and not ProjectPath.relative(thumb)):
+			_add(issues, "error", path + ".thumb", "must be a project-relative path")
+		var frames = ad.get("frames", [])
+		if not frames is Array or not frames.all(func(frame): return frame is String and ProjectPath.relative(frame)):
+			_add(issues, "error", path + ".frames", "must be an array of project-relative texture paths")
 		var id := str(ad.get("id", ""))
 		if id == "" or ids.has(id):
 			_add(issues, "error", path + ".id", "must be non-empty and unique")
@@ -381,8 +388,8 @@ static func _validate_scene_asset(ad: Dictionary, path: String, project_dir: Str
 			_add(issues, "warning", path + ".cell", "use positive integers in {w, h}; invalid values fall back to tileSize")
 		if atlas == "":
 			_add(issues, "error", path + ".atlas", "tile shape needs an atlas")
-		elif project_dir != "" and atlas.contains(".."):
-			_add(issues, "error", path + ".atlas", "path cannot traverse outside the project")
+		elif not ProjectPath.relative(atlas):
+			_add(issues, "error", path + ".atlas", "must be a project-relative path")
 		elif project_dir != "" and not FileAccess.file_exists(project_dir.path_join(atlas)):
 			_add(issues, "warning", path + ".atlas", "atlas file not found on disk")
 		elif project_dir != "":
@@ -408,8 +415,8 @@ static func _validate_scene_asset(ad: Dictionary, path: String, project_dir: Str
 	else:
 		if texture == "":
 			_add(issues, "error", path + ".texture", "image shape needs a texture")
-		elif project_dir != "" and texture.contains(".."):
-			_add(issues, "error", path + ".texture", "path cannot traverse outside the project")
+		elif not ProjectPath.relative(texture):
+			_add(issues, "error", path + ".texture", "must be a project-relative path")
 		elif project_dir != "" and not FileAccess.file_exists(project_dir.path_join(texture)):
 			_add(issues, "warning", path + ".texture", "texture file not found on disk")
 	if atlas != "" and texture != "":
@@ -464,8 +471,6 @@ static func _validate_entity_asset(data: Dictionary, ad: Dictionary, path: Strin
 					_add(issues, "error", path + ".functions", "duplicate mount: " + str(fid))
 				else:
 					seen_mounts[str(fid)] = true
-	if ad.has("frames") and not (ad.frames is Array):
-		_add(issues, "error", path + ".frames", "must be an array of texture paths")
 	if ad.get("fields", []) is Array:
 		_validate_fields(ad.get("fields", []), path + ".fields", issues, true, "asset")
 

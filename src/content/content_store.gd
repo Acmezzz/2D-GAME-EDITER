@@ -5,6 +5,7 @@ extends RefCounted
 ## 本模块管辖的文件集合与历史深度见 docs/EDITOR_FEATURES.md §7.3（各入口提交哪些文件 / 历史深度）。
 
 const Store := preload("res://src/map/map_store.gd")
+const ProjectPath := preload("res://src/core/project_path.gd")
 
 const DEFAULT_CONTENT_DIR := "content"
 
@@ -44,7 +45,7 @@ static func root_dir(m: Dictionary) -> String:
 	var rel := str(m.get("contentDir", DEFAULT_CONTENT_DIR))
 	if rel == "":
 		rel = DEFAULT_CONTENT_DIR
-	if rel.begins_with("/") or rel.begins_with("\\") or rel.contains(".."):
+	if not ProjectPath.relative(rel):
 		return ""
 	return project.path_join(rel)
 

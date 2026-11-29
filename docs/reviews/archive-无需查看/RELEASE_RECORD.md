@@ -1,6 +1,6 @@
 # 通用 2D 编辑器 · 发布记录
 
-> 计划：[V1-IMPLEMENTATION-PLAN.md](reviews/V1-IMPLEMENTATION-PLAN.md) §4 第 4 条要求的记录。
+> 计划：[V1-IMPLEMENTATION-PLAN.md](V1-IMPLEMENTATION-PLAN.md) §4 第 4 条要求的记录。
 > 每项写清四件事：**制作输入 / 落盘结果 / 文件版本 / 试玩结果**。
 > 坐标、存储、类型化引用、时钟换算由测试套件覆盖；手势与菜单靠 GUI 验收。
 > 状态标记：`已验证`（有跑过的证据）/ `待试玩`（代码与测试到位，需游戏侧复核）/ `未做`。
@@ -166,7 +166,7 @@ godot --headless --path . --script res://tools/perf_sample.gd     # §7.5 性能
 | E1 刷怪试点（第二波数量 + 画布选出生点，取消一次再确认） | 待填 | 待填 | 待填 | 数据往返已由 `tools/f2_pilot.gd` 24 项断言覆盖 |
 ---
 
-## 9. 第二轮审查修复（2026-11-22，[V2-EDITOR_REAUDIT.md](reviews/V2-EDITOR_REAUDIT.md)）
+## 9. 第二轮审查修复（2026-11-22，[V2-EDITOR_REAUDIT.md](V2-EDITOR_REAUDIT.md)）
 
 > 覆盖 R01–R29 与 §7.1–§7.4（B/C 系列能力扩展）中的下列条目；纯逻辑断言 **262/262** 通过、
 > `warn_scan` **82 文件 0 失败**；GUI 手势、试玩与「第二个文件写失败」等中断回归仍按审查报告 §6 待验收。

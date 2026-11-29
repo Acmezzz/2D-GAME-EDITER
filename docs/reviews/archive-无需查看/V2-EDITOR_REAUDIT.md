@@ -1,6 +1,6 @@
 # 通用 2D 编辑器 · 第二轮源码审查
 
-审查基线为 `feat/universal-2d-editor-a1` 的 `b4157b9`。生产代码证据来自 `src/`。本轮逐条追入口、实际数据和写入结果，审查两份规范及源码头注释。初版审查、实施方案与发布记录用于对照目标和历史状态。本轮为静态复审，Godot、GUI 手势、性能采样和游戏试玩均未执行。 [初版审查](V1-EDITOR_AUDIT.md) · [实施方案](V1-IMPLEMENTATION-PLAN.md) · [发布记录](../RELEASE_RECORD.md)
+审查基线为 `feat/universal-2d-editor-a1` 的 `b4157b9`。生产代码证据来自 `src/`。本轮逐条追入口、实际数据和写入结果，审查两份规范及源码头注释。初版审查、实施方案与发布记录用于对照目标和历史状态。本轮为静态复审，Godot、GUI 手势、性能采样和游戏试玩均未执行。 [初版审查](V1-EDITOR_AUDIT.md) · [实施方案](V1-IMPLEMENTATION-PLAN.md) · [发布记录](RELEASE_RECORD.md)
 
 ## 1. 结论
 
@@ -103,7 +103,7 @@
 | `map_export`、`tri_tile_view` | 当前共享部分格基运算。三角节点由层控制器同步显隐，数据瓦片节点常隐。`refresh()` 请求重绘，`_draw()` 仍遍历该层。注释按实际缓存和绘制粒度描述。 [map_export.gd:2](../src/map/map_export.gd#L2) · [tri_tile_view.gd:3](../src/canvas/tri_tile_view.gd#L3) |
 | `playtest` | 头注释的 `tracked_kind` 改成实际返回的 `tracked` 和 `kind`，说明 `tracked` 区分进程身份。 [playtest.gd:2](../src/project/playtest.gd#L2) |
 
-规范中建议继续保留资产和功能分离、字段按执行码读取、地图与内容独立版本及游戏负责执行的条款。发布记录应把已跑的纯逻辑断言、入口串接和真人试玩分别列出。记录里三角格消费 `alt`、任意转投影保持出生点像素、提交日志逐文件覆盖等结论需按 R04、R18、R22 重新验收。 [游戏侧规范](GAME_SIDE_STANDARD.md) · [发布记录](../RELEASE_RECORD.md)
+规范中建议继续保留资产和功能分离、字段按执行码读取、地图与内容独立版本及游戏负责执行的条款。发布记录应把已跑的纯逻辑断言、入口串接和真人试玩分别列出。记录里三角格消费 `alt`、任意转投影保持出生点像素、提交日志逐文件覆盖等结论需按 R04、R18、R22 重新验收。 [游戏侧规范](../../GAME_SIDE_STANDARD.md) · [发布记录](RELEASE_RECORD.md)
 
 ## 4. 通用 2D 制作覆盖
 

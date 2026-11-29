@@ -24,6 +24,7 @@
 | 文件 | 主要职责 |
 | --- | --- |
 | [constants.gd](../src/core/constants.gd) | 地图默认尺寸、碰撞占位格等共享常量。 |
+| [project_path.gd](../src/core/project_path.gd) | 检查清单中的相对路径和恢复日志中的工程文件路径。 |
 | [undo_history.gd](../src/core/undo_history.gd) | 记录瓦片、实例、区域和内容的改动，支持撤销与重做。 |
 
 ### 资产声明 · `src/assets/`

@@ -449,6 +449,25 @@ func test_pending_recovers_from_expected_digest() -> void:
 	_wipe()
 
 
+func test_pending_ignores_targets_outside_project() -> void:
+	_wipe()
+	var m := _fake_manifest()
+	var path := MapStore.path_for(m, "inside")
+	var outside := TMP + "-outside.json"
+	ok(Recovery.write_text(outside, "{}"), "write neighboring fixture")
+	var receipt := Recovery.begin_pending(m, "out-of-project receipt", [
+		{"path": outside, "expect": "{}".sha256_text()},
+		{"path": path, "from": TMP.path_join("../").path_join(outside.get_file()), "op": "rename"},
+	])
+	var scan := Recovery.scan_pending(m)
+	eq(scan[0].status, "manual", "refuse both out-of-project receipt paths")
+	eq(scan[0].manual, 2, "both rows require review")
+	eq(scan[0].written, 0, "an outside match is never counted as a saved target")
+	Recovery.clear_pending(receipt)
+	DirAccess.remove_absolute(outside)
+	_wipe()
+
+
 func test_revised_save_recovers_previously_written_content() -> void:
 	_wipe()
 	var m := _fake_manifest()
