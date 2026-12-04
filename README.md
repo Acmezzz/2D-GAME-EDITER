@@ -1,4 +1,4 @@
-# 2D游戏编辑器
+# 2D GAME EDITER
 
 基于 Godot 4.7.2 的通用 2D 游戏内容编辑器。**不绑定任何具体游戏**：
 每个游戏工程只要按规范放入 `editor/editor_manifest.json`，编辑器打开即用；

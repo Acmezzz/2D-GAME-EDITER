@@ -1,6 +1,6 @@
 # 游戏侧数据协议参考
 
-本文供实现具体读写协议时按需查阅。开始接入前先读[游戏侧开发规范](GAME_SIDE_STANDARD.md)。
+本文是 2D GAME EDITER 的数据读写协议参考。开始接入前先读[游戏侧开发规范](GAME_SIDE_STANDARD.md)。
 
 - [项目清单、屏幕布局和游戏渲染](#manifest)
 - [地图、投影、坐标和实例](#map-data)
