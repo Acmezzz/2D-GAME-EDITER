@@ -64,25 +64,23 @@ func _draw() -> void:
 		cells = layer.get_used_cells()
 	var colors := {}
 	for c in cells:
-		# 多边形一次算好：裁剪与绘制共用（原先每格算两次）
-		var poly := _cell_poly(c)
-		if has_vis and not vis.intersects(_bbox_of(poly)):
-			continue
 		var cm = null
 		if canvas_ref != null and is_instance_valid(canvas_ref):
 			cm = canvas_ref._collision_meta.get(c, null)
 		var ctype := "solid"
-		var cshape := ""
 		if cm is Dictionary:
 			ctype = str(cm.get("type", "solid"))
-			cshape = str(cm.get("shape", ""))
 		if canvas_ref != null and ctype in canvas_ref.phase_hidden_collisions:
+			continue
+		var info: Dictionary = cm if cm is Dictionary else {}
+		var poly := MapViewData.collision_cell_polygon(grid_ref, c, info) if grid_ref != null else \
+			MapViewData.collision_polygon(_cell_poly(c), str(info.get("shape", "")))
+		if has_vis and not vis.intersects(_bbox_of(poly)):
 			continue
 		if not colors.has(ctype):
 			var decl := CollisionTypes.decl_of(manifest, ctype)
 			colors[ctype] = _colors_of(decl if not decl.is_empty() else {"id": ctype})
 		var cols: Array = colors[ctype]
-		poly = MapViewData.collision_polygon(poly, cshape)
 		draw_colored_polygon(poly, cols[0])
 		draw_polyline(poly + PackedVector2Array([poly[0]]), cols[1], 1.0)
 

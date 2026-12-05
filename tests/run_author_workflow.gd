@@ -372,7 +372,11 @@ func author_reactions(ce) -> void:
 		and graph.is_node_connected(&"BindingNode2", 0, &"BindingNode3", 0),
 		"inserting from a node inherits its timing and draws the ordered connection")
 	if ce._current_fns().size() == 3:
-		ce._delete_fn(2)
+		var remove := graph.get_node("BindingNode3").find_child("RemoveBinding", true, false) as Button
+		check(remove != null, "an added function has a delete button on the node")
+		if remove != null:
+			remove.pressed.emit()
+	check(ce._current_fns().size() == 2, "deleting on the graph removes that single binding")
 	(ce.root.find_child("BindingRow2", true, false) as Button).pressed.emit()
 	ce.remember_context()
 	press(panel, "↑")

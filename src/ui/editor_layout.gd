@@ -34,6 +34,7 @@ var _snap_btn: Button
 var _fit_btn: Button
 var _groups_btn: MenuButton
 var _parallax_btn: Button
+var _surface_inset: SpinBox
 var _phase_choice: OptionButton
 var _palette_hint: Label
 var _browse_materials: Button
@@ -481,10 +482,17 @@ func _build_palette_column() -> PanelContainer:
 	shape_opt.tooltip_text = "这一笔画下去的格子形状；斜坡画成三角"
 	shape_opt.item_selected.connect(func(i: int):
 		app.canvas.collision_shape = str(shape_opt.get_item_metadata(i))
+		_refresh_surface_inset()
 		app._set_status("碰撞形状：%s" % str(shape_opt.get_item_text(i)))
 		_refresh_tool_meta())
 	shape_row.add_child(shape_opt)
 	_collision_palette.add_child(shape_row)
+	_surface_inset = SpinBox.new()
+	_surface_inset.suffix = "px"
+	_surface_inset.value_changed.connect(func(value: float): app.canvas.collision_surface_inset = int(value))
+	var inset_row := app.UiKitScript.field_row("顶面下移", _surface_inset, 64) as HBoxContainer
+	inset_row.tooltip_text = "从格子顶边向下量多少像素。用左键重涂需要调整的碰撞格。"
+	_collision_palette.add_child(inset_row)
 
 	_collision_palette.add_child(app.UiKitScript.hint_label("左键拖动涂碰撞，右键擦除。", 190))
 	var collision_gen: Button = app.UiKitScript.button("自动生成碰撞…", func(): preload("res://src/ui/collision_dialog.gd").open(app), "plain")
@@ -581,11 +589,18 @@ func _build_status_bar() -> PanelContainer:
 	_groups_btn.tooltip_text = "控制画布上全部共享图组、单个图组或组内图层的显示"
 	_groups_btn.about_to_popup.connect(_fill_group_view_menu)
 	_groups_btn.get_popup().id_pressed.connect(_toggle_group_view_item)
+	_groups_btn.get_popup().hide_on_checkable_item_selection = false
 	h.add_child(_groups_btn)
 	_parallax_btn = app.UiKitScript.button("视差预览", func():
 		app.canvas.set_parallax_preview(not app.canvas.preview_parallax)
+		if app.canvas.preview_parallax:
+			var playing: bool = app.canvas.play_parallax_preview()
+			_set_status("视差预览 · 中键拖动镜头，或关闭后再次播放" if playing else
+				"当前可见图层没有不同的视差速度")
+		else:
+			_set_status("视差预览已关闭")
 		_refresh_view_toggles(), "toggle")
-	_parallax_btn.tooltip_text = "开启后按图层视差预览镜头移动"
+	_parallax_btn.tooltip_text = "开启时自动播放一次镜头移动。也可以按住中键或空格拖动画布。"
 	h.add_child(_parallax_btn)
 	_phase_choice = OptionButton.new()
 	_phase_choice.tooltip_text = "预览换景图层和碰撞。试玩地图会从这里选择的相位开始。"
@@ -661,6 +676,7 @@ func _refresh_tool_meta() -> void:
 	var lt := _layer_type_of(app.canvas.active_layer)
 	var suffix := ""
 	if lt == "collision":
+		_refresh_surface_inset()
 		# 碰撞层没有涂抹尺寸的说法，真正要知道的是「这一笔画的是什么」
 		suffix = " · %s %s" % [_collision_type_label(app.canvas.collision_type),
 			_diagonal_shape_label(app.canvas.collision_shape)]
@@ -681,6 +697,12 @@ func _refresh_tool_meta() -> void:
 func _collision_type_label(t: String) -> String:
 	var d: Dictionary = CollisionTypes.decl_of(app.manifest, t)
 	return str(d.get("name", t))
+
+func _refresh_surface_inset() -> void:
+	var canvas = app.canvas
+	var supported: bool = canvas.supports_collision_inset() and canvas.collision_shape == ""
+	_surface_inset.editable = supported
+	_surface_inset.max_value = maxi(0, canvas.tile_h - 1) if supported else 0
 
 func _diagonal_shape_label(s: String) -> String:
 	match s:
@@ -703,15 +725,24 @@ func _fill_group_view_menu() -> void:
 		_add_group_view_item(popup, str(groups[group].get("name", group)), group)
 		for layer in drawing.data.get("meta", {}).get("layers", []):
 			_add_group_view_item(popup, "　" + str(layer.get("name", layer.id)), group, str(layer.id))
+	_refresh_group_view_menu()
 
 
 func _add_group_view_item(popup: PopupMenu, label: String, group: String, layer := "") -> void:
 	var index := popup.item_count
 	popup.add_check_item(label, index)
 	popup.set_item_metadata(index, [group, layer])
-	popup.set_item_checked(index, not app._map_file_ctrl.group_view_hidden(group, layer))
-	popup.set_item_disabled(index, not app.canvas.show_event_context or (
-		layer != "" and app._map_file_ctrl.group_view_hidden(group)))
+
+func _refresh_group_view_menu() -> void:
+	var popup := _groups_btn.get_popup()
+	popup.set_item_checked(0, app.canvas.show_event_context)
+	for index in range(1, popup.item_count):
+		if popup.is_item_separator(index):
+			continue
+		var item: Array = popup.get_item_metadata(index)
+		popup.set_item_checked(index, not app._map_file_ctrl.group_view_hidden(item[0], item[1]))
+		popup.set_item_disabled(index, not app.canvas.show_event_context or (
+			item[1] != "" and app._map_file_ctrl.group_view_hidden(item[0])))
 
 
 func _toggle_group_view_item(id: int) -> void:
@@ -721,7 +752,8 @@ func _toggle_group_view_item(id: int) -> void:
 	else:
 		var item: Array = _groups_btn.get_popup().get_item_metadata(id)
 		app._map_file_ctrl.toggle_group_view(item[0], item[1])
-	_refresh_view_toggles()
+	_refresh_group_view_menu()
+	_groups_btn.text = "共享图组 ▾" if app.canvas.show_event_context else "共享图组（已隐藏） ▾"
 
 
 func _refresh_view_toggles() -> void:

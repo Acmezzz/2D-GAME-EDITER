@@ -86,7 +86,7 @@ func build_graph() -> Control:
 	bar.add_child(add)
 	if not fns.is_empty():
 		bar.add_child(Kit.button("把功能用到其他实例…", _copy_bindings, "ghost"))
-	box.add_child(Kit.hint_label("双击或右击空白处添加功能。点节点填写内容，拖动只改位置；选中节点后，用 ↑↓ 调整执行顺序。连线会自动更新。", 240))
+	box.add_child(Kit.hint_label("双击空白处添加功能。点节点编辑，按节点上的 ✕ 或选中后按 Delete 移除。执行顺序在右栏调整。", 240))
 
 	if spr == _graph_instance and is_instance_valid(graph):
 		_graph_offset = graph.scroll_offset
@@ -113,9 +113,26 @@ func build_graph() -> Control:
 				and event.pressed and event.double_click:
 			_add_at_blank(event.position))
 	view.end_node_move.connect(func(): _save_positions(spr, view))
+	view.delete_nodes_request.connect(func(nodes: Array[StringName]):
+		var indices: Array[int] = []
+		for node_name in nodes:
+			var node := view.get_node_or_null(NodePath(node_name))
+			if node != null:
+				indices.append(int(node.get_meta("binding_index", -1)))
+		_delete_functions(indices))
 	var has_params := not (Assets.by_id(manifest, spr.asset).get("fields", []) as Array).is_empty()
+	var occupied: Array[Rect2] = []
+	var slot_size := NODE_SPACING - Vector2(18, 18)
+	for row: Dictionary in fns:
+		if row.has("editorPosition"):
+			occupied.append(Rect2(_position(row, Vector2.ZERO), slot_size))
 	if has_params:
-		var params := _new_node("InstanceParametersNode", "实例参数", -1, spr.raw, Vector2(20, 36))
+		var at := Vector2(20, 36)
+		if not spr.raw.has("editorPosition"):
+			while occupied.any(func(rect: Rect2): return rect.intersects(Rect2(at, slot_size))):
+				at.y += NODE_SPACING.y
+		var params := _new_node("InstanceParametersNode", "实例参数", -1, spr.raw, at)
+		occupied.append(Rect2(params.position_offset, slot_size))
 		var entry := _node_card("编辑实例参数", _pick_instance_values, _selected_fn < 0)
 		entry.name = "InstanceParametersButton"
 		params.add_child(entry)
@@ -130,12 +147,6 @@ func build_graph() -> Control:
 		var first = fns[a].get("order", a + 1)
 		var second = fns[b].get("order", b + 1)
 		return a < b if first == second else first < second)
-	var occupied: Array[Rect2] = []
-	if has_params:
-		occupied.append(Rect2(_position(spr.raw, Vector2(20, 36)), NODE_SPACING - Vector2(18, 18)))
-	for i in fns.size():
-		if fns[i].has("editorPosition"):
-			occupied.append(Rect2(_position(fns[i], Vector2.ZERO), NODE_SPACING - Vector2(18, 18)))
 	for i in ordered:
 		var row: Dictionary = fns[i]
 		var timing := str(row.get("trigger", ""))
@@ -143,7 +154,7 @@ func build_graph() -> Control:
 			"y": 36.0 + (lanes.size() + int(has_params)) * NODE_SPACING.y, "x": 20.0})
 		var at := Vector2(lane.x, lane.y)
 		if not row.has("editorPosition"):
-			while occupied.any(func(rect: Rect2): return rect.intersects(Rect2(at, NODE_SPACING - Vector2(18, 18)))):
+			while occupied.any(func(rect: Rect2): return rect.intersects(Rect2(at, slot_size))):
 				at.x += NODE_SPACING.x
 			lane.x = at.x + NODE_SPACING.x
 		var node := _build_fn_node(i, row, at, can_add)
@@ -221,6 +232,7 @@ func _new_node(node_name: String, title: String, i: int, row: Dictionary, at: Ve
 func _build_fn_node(i: int, row: Dictionary, at: Vector2, can_add: bool) -> GraphNode:
 	var token := _fn_token(_current_fns(), i)
 	var node := _new_node("BindingNode%d" % (i + 1), _timing_name(row), i, row, at)
+	node.selected = i == _selected_fn
 	var line := Kit.hbox(4)
 	node.add_child(line)
 	var entry := _node_card("", func(): _pick_fn(_fn_index_of(_current_fns(), token)), i == _selected_fn)
@@ -236,6 +248,11 @@ func _build_fn_node(i: int, row: Dictionary, at: Vector2, can_add: bool) -> Grap
 	plus.tooltip_text = "在这项功能之后插入一项新功能"
 	plus.disabled = not can_add
 	line.add_child(plus)
+	if _can_remove(_current_fns(), i):
+		var remove := Kit.del_button(func(): _delete_fn(_fn_index_of(_current_fns(), token)),
+			"从当前实例移除此功能。保留内容库里的内容。")
+		remove.name = "RemoveBinding"
+		line.add_child(remove)
 	# 可见端口只给自动绘制的连线用；不接手工连接信号。
 	node.set_slot(0, true, 0, Th.BORDER_HI, true, 0, Th.ACCENT_HI)
 	if i == _selected_fn:
@@ -582,6 +599,7 @@ func _pick_fn(i: int) -> void:
 		return
 	_selected_fn = -1 if _selected_fn == i else i
 	_rebuild_right()
+	graph.grab_focus.call_deferred()
 
 ## 功能声明的 trigger id 白名单 → [{v: 时机码, t: 显示名}]。
 ## 声明按 id 引用时机池；绑定存码，UI 显示名。
@@ -623,18 +641,34 @@ func _set_enabled(tok: Dictionary, v: bool) -> void:
 	_patch_setting(tok, "enabled", setting)
 
 func _delete_fn(i: int) -> void:
+	_delete_functions([i])
+
+func _can_remove(fns: Array, i: int) -> bool:
+	return i >= 0 and i < fns.size() and not _mount_state(fns, str(fns[i].get("fn", ""))) in [i, -2]
+
+func _delete_functions(indices: Array[int]) -> void:
 	var spr := _current_spr()
 	var fns := _current_fns()
-	if spr == null or i < 0 or i >= fns.size():
+	if spr == null:
 		return
-	var tok := _fn_token(fns, i)
-	if not commit():
+	var tokens := []
+	for i in indices:
+		if _can_remove(fns, i):
+			tokens.append(_fn_token(fns, i))
+	if tokens.is_empty() or not commit():
 		return
 	fns = _current_fns().duplicate(true)
-	i = _fn_index_of(fns, tok)
-	if i < 0 or _mount_state(fns, tok.code) in [i, -2]:
+	var removals: Array[int] = []
+	for token: Dictionary in tokens:
+		var index := _fn_index_of(fns, token)
+		if _can_remove(fns, index) and not removals.has(index):
+			removals.append(index)
+	if removals.is_empty():
 		return
-	fns.remove_at(i)
+	removals.sort()
+	removals.reverse()
+	for index: int in removals:
+		fns.remove_at(index)
 	# order 之后重排：序号是执行顺序的唯一真相，删除后不能留空洞
 	FunctionDecls.renumber_bindings(fns)
 	_selected_fn = -1

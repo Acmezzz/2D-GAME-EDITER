@@ -28,6 +28,9 @@ var basis_u := Vector2.ZERO
 var basis_v := Vector2.ZERO
 var has_basis := false
 
+func supports_collision_inset() -> bool:
+	return projection == "orthogonal" and not has_basis and not is_tri()
+
 func _init(t: Vector2i = Vector2i(16, 16), proj: String = "orthogonal", basis: Array = []) -> void:
 	tile = t
 	if proj == "isometric" or proj == "hexagonal":

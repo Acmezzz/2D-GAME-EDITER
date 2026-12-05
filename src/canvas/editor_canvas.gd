@@ -70,6 +70,7 @@ var cur_map_name := ""
 var map_root: Node2D
 var show_event_context := true
 var preview_parallax := true
+var _parallax_playback: Tween
 var drawing_context_only := false
 var _context_drawings: Array[EditorCanvas] = []
 # 层栈节点：下标 = meta.layers 栈序；每层 = 一个瓦片 TileMapLayer + 一个实体容器。
@@ -100,6 +101,7 @@ var atlas_rev := 0
 var paint_asset := ""
 var collision_type := "solid"
 var collision_shape := ""
+var collision_surface_inset := 0
 # 碰撞类型元数据 {Vector2i: {type, shape}}——solid+矩形不记（缺省值，零冗余）
 var _collision_meta: Dictionary = {}
 var thumbs := {}
@@ -199,10 +201,39 @@ func show_drawing_context(documents: Array[Dictionary]) -> void:
 		drawing._update_camera_layers(cam_pos)
 
 func set_parallax_preview(enabled: bool) -> void:
+	if not enabled:
+		stop_parallax_playback()
 	preview_parallax = enabled
 	for drawing in _context_drawings:
 		drawing.preview_parallax = enabled
 	_update_cam()
+
+func play_parallax_preview() -> bool:
+	if not range(layer_count()).any(func(i: int):
+		return is_layer_visible(i) and not is_equal_approx(float(layer_ents[i].get_meta("parallax", 1.0)), 1.0)):
+		return false
+	var viewport_size := get_viewport().get_visible_rect().size / zoom
+	var map_size := _parallax_center() * 2.0
+	var travel := map_size - viewport_size
+	var axis := Vector2.RIGHT if travel.x >= travel.y else Vector2.DOWN
+	var distance := clampf(travel.dot(axis), 160.0, viewport_size.dot(axis) * 0.65 + 160.0)
+	var start := cam_pos
+	var direction := 1.0 if start.dot(axis) <= map_size.dot(axis) * 0.5 else -1.0
+	_parallax_playback = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var move := func(at: Vector2):
+		cam_pos = at
+		_update_cam()
+	_parallax_playback.tween_method(move, start, start + axis * direction * distance, 1.25)
+	_parallax_playback.tween_method(move, start + axis * direction * distance, start, 1.0)
+	return true
+
+func stop_parallax_playback() -> void:
+	if _parallax_playback != null:
+		_parallax_playback.kill()
+		_parallax_playback = null
+
+func supports_collision_inset() -> bool:
+	return grid != null and grid.supports_collision_inset()
 
 
 # —— 运行时 TileSet：从清单 assets[] 的 shape=tile 资产构建（按资产缓存，见 tileset_cache.gd） ——
@@ -280,6 +311,7 @@ var _active_lid_before := ""
 
 # —— 装载地图数据 ——
 func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty := false) -> void:
+	stop_parallax_playback()
 	_geometry_draw.cancel()
 	end_gesture()
 	# 替换 map_data 前记住活动层码；新旧下标可能不同。
@@ -868,6 +900,7 @@ func _pick_tile(pos: Vector2) -> void:
 
 ## Home：按每层实际格系、变换及可见实例计算取景范围。
 func _fit_view() -> void:
+	stop_parallax_playback()
 	if not is_map_ready() or layer_tiles.is_empty():
 		_hint("无地图：先新建或打开一张地图")
 		return
@@ -1779,6 +1812,8 @@ func _draw() -> void:
 
 ## —— 拆到 src/canvas/canvas_input.gd 的委托（调用点保持不变） ——
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		stop_parallax_playback()
 	# A canvas-owned gesture can end over a panel that consumes GUI input.
 	if gesture_button != 0 and event is InputEventMouseButton and not event.pressed \
 			and event.button_index == gesture_button:

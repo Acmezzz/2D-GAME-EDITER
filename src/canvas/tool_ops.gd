@@ -63,13 +63,20 @@ func _paint_cells(cells: Array) -> void:
 
 func _paint_collision_cells(cells: Array) -> void:
 	var changed := false
+	var inset: int = cvs.collision_surface_inset if cvs.supports_collision_inset() and cvs.collision_shape == "" else 0
 	for bc: Vector2i in cells:
 		var meta: Dictionary = cvs._collision_meta.get(bc, {})
+		var raw: Dictionary = meta.get("raw", {})
 		if cvs.collision.get_cell_source_id(bc) != -1 and meta.get("type", "solid") == cvs.collision_type \
-				and meta.get("shape", "") == cvs.collision_shape:
+				and meta.get("shape", "") == cvs.collision_shape and int(raw.get("surfaceInset", 0)) == inset:
 			continue
 		cvs._undo_history_ctrl.stroke_touch_collision(bc)
-		cvs.set_collision_cell(bc, true, cvs.collision_type, cvs.collision_shape)
+		var next := raw.duplicate()
+		if inset == 0:
+			next.erase("surfaceInset")
+		else:
+			next["surfaceInset"] = inset
+		cvs.set_collision_cell(bc, true, cvs.collision_type, cvs.collision_shape, next)
 		changed = true
 	if changed:
 		cvs._mark_collision()

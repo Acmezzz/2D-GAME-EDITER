@@ -327,7 +327,7 @@ func _draw_collision(gs: GridSpace, origin: Vector2, scale_px: float, mw: int, m
 		if not colors.has(type):
 			var decl := CollisionTypes.decl_of(host.app.manifest, type)
 			colors[type] = CollisionView._colors_of(decl if not decl.is_empty() else {"id": type})
-		var pts := MapViewData.collision_polygon(gs.cell_polygon(cell), str(info.get("shape", "")))
+		var pts := MapViewData.collision_cell_polygon(gs, cell, info)
 		for i in pts.size():
 			pts[i] = origin + pts[i] * scale_px
 		draw_colored_polygon(pts, colors[type][0])

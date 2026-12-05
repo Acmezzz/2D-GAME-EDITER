@@ -26,6 +26,15 @@ static func collision_polygon(poly: PackedVector2Array, shape: String) -> Packed
 	var high := Vector2(r.end.x, r.position.y) if shape == "r45" else r.position
 	return PackedVector2Array([bottom_left, high, r.end])
 
+static func collision_cell_polygon(grid: GridSpace, cell: Vector2i, info: Dictionary) -> PackedVector2Array:
+	var shape := str(info.get("shape", ""))
+	var polygon := collision_polygon(grid.cell_polygon(cell), shape)
+	if shape == "" and grid.supports_collision_inset():
+		var inset := clampf(float(info.get("raw", {}).get("surfaceInset", 0)), 0, grid.tile.y - 1)
+		polygon[0].y += inset
+		polygon[1].y += inset
+	return polygon
+
 ## 生效格空间（GridSpace.resolve 的转发；要 issues 的调用点直接调 GridSpace.resolve）。
 static func effective_grid(data: Dictionary, manifest: Dictionary) -> GridSpace:
 	var meta: Dictionary = data.get("meta", {}) if data.get("meta", {}) is Dictionary else {}
