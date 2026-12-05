@@ -121,7 +121,8 @@ func _open_project(dir: String) -> void:
 	if m.has("_error"):
 		show_picker(m["_error"])
 		return
-	host._enter_project(dir, m)
+	if not await host._enter_project(dir, m):
+		show_picker("项目已在另一个窗口打开，已将它切到前台。")
 
 func _pick_project() -> void:
 	var fd := FileDialog.new()

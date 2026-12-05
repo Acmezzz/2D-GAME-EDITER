@@ -115,7 +115,28 @@ var cam_pos := Vector2.ZERO      # 相机中心（世界坐标）
 var collision: TileMapLayer      # 碰撞图层（grid 型：只有隐形块）
 var coll_view: CollisionView     # 碰撞的可视节点（红色叠加），显隐由图层接口控制
 # 图层可见性 / 锁定（索引 = active_layer，含实体层；按图层顺序）
+const LayerPreview := preload("res://src/project/layer_preview.gd")
 var layer_hidden := {}
+var phase_variants := {}
+var preview_phase := ""
+var phase_hidden_layers: Array = []
+var phase_hidden_collisions: Array = []
+
+func set_preview_phase(value: String) -> void:
+	preview_phase = value if phase_variants.has(value) else ""
+	phase_hidden_layers = LayerPreview.excluded(phase_variants, preview_phase, "layers")
+	phase_hidden_collisions = LayerPreview.excluded(phase_variants, preview_phase, "collisions")
+	for index in layer_count():
+		_layer_ops_ctrl._apply_layer_shown(index)
+	if coll_view:
+		coll_view.queue_redraw()
+	vis_rev += 1
+	queue_redraw()
+
+func reload_phase_preview(read_staged := Callable()) -> void:
+	phase_variants = LayerPreview.variants(manifest, extract(), read_staged)
+	set_preview_phase(preview_phase)
+
 var layer_locked := {}
 
 # —— 相机：zoom/位置 → viewport canvas_transform ——
@@ -269,6 +290,11 @@ func load_data(data: Dictionary, map_name: String, keep_cam := false, keep_dirty
 	_rebuild_gen += 1
 	var gen := _rebuild_gen
 	map_data = data
+	phase_variants = LayerPreview.variants(manifest, map_data)
+	if not same_map_reload or not phase_variants.has(preview_phase):
+		preview_phase = ""
+	phase_hidden_layers = LayerPreview.excluded(phase_variants, preview_phase, "layers")
+	phase_hidden_collisions = LayerPreview.excluded(phase_variants, preview_phase, "collisions")
 	cur_map_name = map_name
 	_refresh_exit_names()
 	# 清单 tileSize 是「一格 = 多少像素」的唯一真相：网格/边界/实体对齐/碰撞视图全用它。

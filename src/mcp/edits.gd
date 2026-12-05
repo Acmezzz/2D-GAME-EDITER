@@ -433,6 +433,8 @@ func _content(batch: Dictionary, op: Dictionary, data: Dictionary) -> Dictionary
 		existing.merge({"function": fn, "content": id, "baseline": ""})
 	if not data.get("fields", {}) is Dictionary or not data.get("steps", []) is Array:
 		return {"error": "fields 必须是对象，steps 必须是数组。"}
+	if op.get("merge_fields") == true and data.has("fields"):
+		data["fields"] = existing.data.get("fields", {}).merged(data.fields, true)
 	var scope = existing.data.get("scope")
 	existing.data.merge(data, true)
 	existing.data["id"] = id

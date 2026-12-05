@@ -76,6 +76,8 @@ func _draw() -> void:
 		if cm is Dictionary:
 			ctype = str(cm.get("type", "solid"))
 			cshape = str(cm.get("shape", ""))
+		if canvas_ref != null and ctype in canvas_ref.phase_hidden_collisions:
+			continue
 		if not colors.has(ctype):
 			var decl := CollisionTypes.decl_of(manifest, ctype)
 			colors[ctype] = _colors_of(decl if not decl.is_empty() else {"id": ctype})

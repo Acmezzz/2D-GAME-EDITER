@@ -78,7 +78,9 @@ func _ready() -> void:
 	if manifest.is_empty() or manifest.has("_error"):
 		_picker_ctrl.show_picker(manifest.get("_error", ""))
 	else:
-		_enter_project(cur_project_dir, manifest)
+		if not await _enter_project(cur_project_dir, manifest):
+			get_tree().quit()
+			return
 	if mcp_port > 0 and mcp_port <= 65535:
 		var server := preload("res://src/mcp/server.gd").new()
 		var error := server.start(self, mcp_port)
@@ -127,6 +129,58 @@ func _handle_close_request() -> void:
 var project_dirs: Array = []
 var project_names := {}
 var cur_project_dir := ""
+var _project_listener: TCPServer
+var _project_key := ""
+var _activation_peers: Array[StreamPeerTCP] = []
+
+func _claim_project(dir: String) -> bool:
+	if DisplayServer.get_name() == "headless":
+		return true
+	var canonical := dir.replace("\\", "/").simplify_path()
+	if OS.get_name() == "Windows":
+		canonical = canonical.to_lower()
+	var key := canonical.sha256_text()
+	var first_port := 49152 + key.substr(0, 7).hex_to_int() % 16000
+	for offset in 4:
+		var listener := TCPServer.new()
+		if listener.listen(first_port + offset, "127.0.0.1") == OK:
+			_project_listener = listener
+			_project_key = key
+			return true
+		var peer := StreamPeerTCP.new()
+		if peer.connect_to_host("127.0.0.1", first_port + offset) != OK:
+			continue
+		var until := Time.get_ticks_msec() + 360
+		var sent := false
+		while Time.get_ticks_msec() < until:
+			peer.poll()
+			if peer.get_status() == StreamPeerTCP.STATUS_ERROR:
+				break
+			if peer.get_status() == StreamPeerTCP.STATUS_CONNECTED and not sent:
+				sent = peer.put_data(key.to_utf8_buffer()) == OK
+			if peer.get_available_bytes() > 0 and peer.get_u8() == 1:
+				return false
+			await get_tree().process_frame
+	return true
+
+func _receive_project_activation() -> void:
+	if _project_listener == null:
+		return
+	while _project_listener.is_connection_available():
+		_activation_peers.append(_project_listener.take_connection())
+	for index in range(_activation_peers.size() - 1, -1, -1):
+		var peer := _activation_peers[index]
+		peer.poll()
+		if peer.get_available_bytes() >= 64:
+			if peer.get_utf8_string(64) == _project_key:
+				peer.put_u8(1)
+				get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_MINIMIZED else get_window().mode
+				get_window().grab_focus()
+			peer.disconnect_from_host()
+			_activation_peers.remove_at(index)
+		elif peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+			_activation_peers.remove_at(index)
+
 
 
 # —— 编辑器主界面 ——
@@ -170,12 +224,15 @@ func _switch_project() -> void:
 
 ## 项目进入唯一入口：启动恢复、选择页手选都走这里。
 ## 控制器必须先建好，_build_editor_ui 才不会打到空宿主（E00/D05）。
-func _enter_project(dir: String, loaded_manifest: Dictionary) -> void:
+func _enter_project(dir: String, loaded_manifest: Dictionary) -> bool:
 	_clear_project_session()
+	if not await _claim_project(dir):
+		return false
 	manifest = loaded_manifest
 	_picker_ctrl.remember_project(dir, str(manifest.get("projectName", "")))
 	_build_editor_ui()
 	_report_recovery_items()
+	return true
 
 ## 进入项目后报告未完成草稿与提交日志（A3）：草稿可恢复、提交日志提示哪些文件已写。
 func _report_recovery_items() -> void:
@@ -218,6 +275,10 @@ func _report_recovery_items() -> void:
 
 ## 释放当前项目会话。控制器随界面一起失效，必须全部清空。
 func _clear_project_session() -> void:
+	if _project_listener != null:
+		_project_listener.stop()
+		_project_listener = null
+	_activation_peers.clear()
 	ContentStore.clear_read_cache()
 	EntityNode.clear_texture_cache()
 	manifest = {}
@@ -611,6 +672,7 @@ func _paste() -> void:
 const POPUP_BODY_W := 340
 # —— 悬停高亮轮询：候选列表开着时，鼠标指到哪项 → 画布实时黄框那个实体 ——
 func _process(_delta: float) -> void:
+	_receive_project_activation()
 	# 选择页阶段还没构建编辑器界面，_map_file_ctrl 尚不存在（由 editor_layout 赋值），
 	# 自动保存与试玩轮询都必须跳过，否则每帧在 nil 上调方法。
 	if _map_file_ctrl == null:
@@ -691,6 +753,9 @@ func _set_mode(mode: String, focus_sid := "") -> void:
 	# 这里补一次；内容/资产由 project_shell.show_view 统一同步。
 	if on_map:
 		_sync_steps_dock(mode)
+		if map_loaded and manifest.has("layerPreview") and project_shell != null:
+			canvas.reload_phase_preview(project_shell.content_editor.read_content_staged)
+			_layout_ctrl._refresh_view_toggles()
 	if _map_view:
 		_map_view.visible = on_map
 	_sync_panel_buttons(mode)

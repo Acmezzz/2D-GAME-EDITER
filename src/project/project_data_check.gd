@@ -36,6 +36,8 @@ static func check(m: Dictionary, args := {}) -> Dictionary:
 			issues.append(issue.merged({"path": "maps." + code + "." + str(issue.path)}, true))
 	for code in maps:
 		var source: Dictionary = maps[code]
+		issues.append_array(preload("res://src/project/layer_preview.gd").conflicts(m, source, func(fn: String, cid: String) -> Dictionary:
+			return read_content.call(fn, cid).data))
 		var refs := Spatial.map_links(m, source)
 		refs.append_array(Refs.entity_property_refs(m, source, ["map", "asset", "entity_type", "view", "audio"]))
 		for ref in refs:

@@ -40,12 +40,25 @@ static func _discover(root: String, folder: String, key: String, assets: Array,
 		var path := folder.path_join(file)
 		if paths.has(path):
 			continue
-		var id := Ids.new_asset_code()
-		while codes.has(id):
+		var handoff := {}
+		if key == "texture" and folder == "assets/images/studio":
+			var sidecar := root.path_join(path.get_basename() + ".asset.json")
+			if FileAccess.file_exists(sidecar):
+				var value = JSON.parse_string(FileAccess.get_file_as_string(sidecar))
+				if value is Dictionary:
+					handoff = value
+		var id := str(handoff.get("id", ""))
+		if id.is_empty() or codes.has(id.to_upper()):
 			id = Ids.new_asset_code()
+			while codes.has(id):
+				id = Ids.new_asset_code()
 		codes[id] = true
 		var asset := {"id": id, "name": file.get_basename()}
 		asset[key] = path
+		if not handoff.is_empty():
+			for field in ["name", "anchor", "editorSize", "loopAxis"]:
+				if handoff.has(field):
+					asset[field] = handoff[field]
 		if key == "prefab":
 			asset["kind"] = "entity"
 			asset["code"] = id

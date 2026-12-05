@@ -64,6 +64,7 @@ func build() -> void:
 	_asset_count = Kit.text_label("", Th.TEXT_DIM, Th.FS_SMALL)
 	list_head.add_child(_asset_count)
 	left.add_child(list_head)
+	left.add_child(Kit.button("刷新项目素材", _refresh_project_assets, "ghost"))
 	_filter_category = OptionButton.new()
 	for label in ["全部类别", "瓦片", "图片", "实体"]:
 		_filter_category.add_item(label)
@@ -203,6 +204,30 @@ func show_detail(sid: String) -> void:
 # —— 图鉴列表 ——
 ## 图鉴列表：focus_sid 显式定位；空 = 保留当前选中（E1：切去内容/关卡再回来
 ## 仍停在同一份资产上，不悄悄跳回第一项）。选中项已不存在时才落到第一项。
+func _refresh_project_assets() -> void:
+	var checked := manifest.duplicate(true)
+	var count: int = checked.get("assets", []).size()
+	var focus := _selected_asset
+	if AssetScan.sync(checked):
+		var saved: bool = await host._save_manifest_file_async(Callable(), checked, "assets")
+		if not saved:
+			return
+		focus = str(manifest.assets[count].id)
+	EntityNode.clear_texture_cache()
+	if host.map_loaded:
+		var canvas: EditorCanvas = host.canvas
+		var current: Dictionary = canvas.extract()
+		await canvas.load_data(current, canvas.cur_map_name, true, true)
+		host._map_file_ctrl.refresh_event_drawings()
+	host._fill_palettes()
+	if focus != _selected_asset:
+		_filter_used.set_pressed_no_signal(false)
+		_filter_category.select(0)
+		_filter_edit.text = ""
+	refresh_list(focus)
+	host._set_status("已发现 %d 张新素材" % (manifest.get("assets", []).size() - count)
+		if manifest.get("assets", []).size() > count else "已刷新项目素材预览")
+
 func refresh_list(focus_sid := "") -> void:
 	var keep := focus_sid
 	if keep == "":

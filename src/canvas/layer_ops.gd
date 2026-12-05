@@ -124,9 +124,7 @@ func _apply_layer_shown(i: int) -> void:
 ## 编辑视图显隐独立于游戏启动时的图层显隐。
 func is_layer_visible(i: int) -> bool:
 	var k := _layer_key(i)
-	if cvs.layer_hidden.has(k):
-		return not bool(cvs.layer_hidden[k])
-	return true
+	return k not in cvs.phase_hidden_layers and not bool(cvs.layer_hidden.get(k, false))
 
 ## 层码键：层栈内用层 id，碰撞元层用固定串（层重排后仍指向同一层）
 func _layer_key(i: int) -> String:

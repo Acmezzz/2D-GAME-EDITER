@@ -32,6 +32,7 @@ var _snap_btn: Button
 var _fit_btn: Button
 var _groups_btn: MenuButton
 var _parallax_btn: Button
+var _phase_choice: OptionButton
 var _palette_hint: Label
 var _browse_materials: Button
 ## 选中实体信息条（不做属性表单，只给类型名 / 内容状态 / 去内容编辑器）
@@ -590,6 +591,12 @@ func _build_status_bar() -> PanelContainer:
 		_refresh_view_toggles(), "toggle")
 	_parallax_btn.tooltip_text = "开启后按图层视差预览镜头移动"
 	h.add_child(_parallax_btn)
+	_phase_choice = OptionButton.new()
+	_phase_choice.tooltip_text = "预览换景图层和碰撞。试玩地图会从这里选择的相位开始。"
+	_phase_choice.item_selected.connect(func(index: int):
+		app.canvas.set_preview_phase(str(_phase_choice.get_item_metadata(index)))
+		_refresh_view_toggles())
+	h.add_child(_phase_choice)
 	_fit_btn = app.UiKitScript.button("查看全图", func(): app.canvas._fit_view(), "ghost")
 	_fit_btn.tooltip_text = "缩放画面，让当前可见的内容全部显示（Home）。"
 	h.add_child(_fit_btn)
@@ -728,6 +735,16 @@ func _refresh_view_toggles() -> void:
 		control.disabled = blocked
 	_groups_btn.text = "共享图组 ▾" if app.canvas.show_event_context else "共享图组（已隐藏） ▾"
 	_parallax_btn.set_pressed_no_signal(app.canvas.preview_parallax)
+	_phase_choice.visible = not blocked and not app.canvas.phase_variants.is_empty()
+	_phase_choice.clear()
+	_phase_choice.add_item("全部相位")
+	_phase_choice.set_item_metadata(0, "")
+	for id: String in app.canvas.phase_variants:
+		_phase_choice.add_item(str(app.canvas.phase_variants[id].name))
+		var index := _phase_choice.item_count - 1
+		_phase_choice.set_item_metadata(index, id)
+		if id == app.canvas.preview_phase:
+			_phase_choice.select(index)
 	_refresh_tool_meta()
 	for button in _palette_buttons.values():
 		button.disabled = blocked
@@ -780,6 +797,12 @@ func _build_sel_bar() -> PanelContainer:
 	go.tooltip_text = "为选中的实体添加功能或修改参数（也可按 Enter）。"
 	go.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
 	h.add_child(go)
+	var play_here: Button = app.UiKitScript.button("在此试玩", func():
+		var point: Vector2i = app.canvas.root_cell(app.selected_spr.global_position)
+		app._playtest_ctrl.on_play(point), "ghost")
+	play_here.name = "PlayHere"
+	play_here.tooltip_text = "从这处附近开始试玩，使用当前相位和试玩配置。"
+	h.add_child(play_here)
 	_sel_bar.visible = false
 	return _sel_bar
 
@@ -837,6 +860,7 @@ func _refresh_sel_bar() -> void:
 	var sid: String = n.asset
 	var eid: String = n.code
 	var count: int = n.functions.size()
+	_sel_bar.find_child("PlayHere", true, false).visible = app.manifest.get("playtest", {}).get("spawnCell") == true
 	_sel_bar.find_child("EditInteraction", true, false).visible = n.is_entity()
 	# 场景实例没有实例码：只显示资产名（它不参与内容/引用体系）
 	_sel_name.text = "%s  %s" % [app._scene_name(sid), eid] if eid != "" else app._scene_name(sid)
@@ -846,6 +870,9 @@ func _refresh_sel_bar() -> void:
 	else:
 		_sel_state.text = "%d 个附加功能" % count
 		_sel_state.add_theme_color_override("font_color", app.UiThemeScript.ACCENT_HI)
+	var phase_id := preload("res://src/project/layer_preview.gd").layer_variant(app.canvas.phase_variants, n.layer_id)
+	if not phase_id.is_empty():
+		_sel_state.text += " · " + str(app.canvas.phase_variants[phase_id].name)
 	# E2：本图引用端点拖动提示（青线/青方块 = 可拖到别的实例换落点）。
 	# 只对实体且确实有本图引用字段时追加，别让无关实例也挂一句看不懂的话。
 	if n.is_entity() and app.canvas != null:

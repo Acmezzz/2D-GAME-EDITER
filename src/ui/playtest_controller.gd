@@ -39,6 +39,8 @@ func on_play(spawn_tiles: Vector2i = Vector2i(-1, -1), project_entry := false) -
 	var digest: String = input.digest
 	var args: PackedStringArray = PackedStringArray() if project_entry else _play_args(spawn_tiles)
 	var subject := "项目入口" if project_entry else play_path.get_file()
+	if not project_entry and spawn_tiles.x >= 0 and spawn_tiles.y >= 0:
+		subject += " · 选中点 (%d, %d)" % [spawn_tiles.x, spawn_tiles.y]
 	_start_playtest(play_path, digest, args, subject)
 
 ## Published resource entries leave the current editing session untouched.
@@ -258,6 +260,7 @@ func open_release_check() -> void:
 		elif ref.get("code", "") != "":
 			app._set_mode("content")
 			app.project_shell.content_editor.select_inst(ref.code)
+			app.project_shell.content_editor.show_first_function(ref.code)
 	list.item_activated.connect(locate)
 	list.item_selected.connect(func(i: int):
 		var issue: Dictionary = list.get_item_metadata(i)
@@ -372,7 +375,9 @@ func _play_args(spawn_tiles := Vector2i(-1, -1)) -> PackedStringArray:
 			if v != int(pd.get("def", 0)):
 				var arg := str(pd.get("arg", "%d"))
 				out.append(arg % v if arg.contains("%d") else arg)
-	if spawn_tiles.x >= 0 and spawn_tiles.y >= 0:
+	if pt.get("previewPhase") == true and not app.canvas.preview_phase.is_empty():
+		out.append("--editor-phase=" + app.canvas.preview_phase)
+	if pt.get("spawnCell") == true and spawn_tiles.x >= 0 and spawn_tiles.y >= 0:
 		out.append("--spawnx=%d" % spawn_tiles.x)
 		out.append("--spawny=%d" % spawn_tiles.y)
 	return out

@@ -283,7 +283,7 @@ static func _validate_playtest(data: Dictionary, issues: Array[Dictionary]) -> v
 		_add(issues, "error", "playtest.executable", "must be a path string")
 	elif exe is String and (exe as String).strip_edges() == "" and pt2.has("executable"):
 		_add(issues, "warning", "playtest.executable", "empty executable: playtest is disabled")
-	for feature in ["report", "projectEntry", "mapEntry", "viewEntry", "viewDraft", "contentEntryMap", "captureFrames"]:
+	for feature in ["report", "projectEntry", "mapEntry", "viewEntry", "viewDraft", "contentEntryMap", "captureFrames", "spawnCell", "previewPhase"]:
 		if not pt2.has(feature):
 			continue
 		if not pt2[feature] is bool:

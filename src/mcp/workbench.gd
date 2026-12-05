@@ -55,7 +55,7 @@ static func catalog() -> Array[Dictionary]:
 		_tool("manage_draft", "Create, reopen, list, diff, undo, redo or discard persistent batch drafts. Undo, redo and discard require the current revision.", {
 			"action": _enum(["list", "create", "open", "save", "diff", "undo", "redo", "discard"]),
 			"draft": "string", "name": "string", "revision": "integer", "summaryOnly": "boolean"}, ["action"]),
-		_tool("apply_changes", "Apply a batch to a draft as one undo step. Use map.create/patch/rename/delete, layer.put/delete/move, tiles.set, collision.set, instance.put/delete, binding.put/delete, content.put/delete, view.put/delete, group.put/delete, slot.set, startup.set or project.set. New IDs may be reused as $alias by specifying as on a previous operation. See MCP documentation for operands.", {
+		_tool("apply_changes", "Apply a batch to a draft as one undo step. Use map.create/patch/rename/delete, layer.put/delete/move, tiles.set, collision.set, instance.put/delete, binding.put/delete, content.put/delete (merge_fields: true to patch existing fields), view.put/delete, group.put/delete, slot.set, startup.set or project.set. New IDs may be reused as $alias by specifying as on a previous operation. See MCP documentation for operands.", {
 			"draft": "string", "revision": "integer", "operations": {"type": "array", "items": _operation_schema()}}, ["draft", "revision", "operations"]),
 		_tool("generate_map", "List generator fields and presets, then generate a new editable map in a draft. Regenerate from sourceMap parameters into a new map.", {
 			"generator": "string", "draft": "string", "revision": "integer", "sourceMap": "string",

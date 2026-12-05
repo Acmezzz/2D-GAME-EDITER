@@ -1131,10 +1131,17 @@ func _steps_row(si: int, st: Dictionary) -> Control:
 	var summary := ""
 	var values = st.get("fields", {})
 	if values is Dictionary:
-		for value in values.values():
-			if value is String and value != "":
+		for field: Dictionary in decl.get("fields", []):
+			var value = values.get(field.code)
+			if not value is String or value.is_empty():
+				continue
+			if str(field.get("source", "")).begins_with("entity_inst:") and app.map_loaded:
+				var target: EntityNode = app.canvas.entity_by_code(value)
+				if target != null:
+					summary = " · %s (%s)" % [app._scene_name(target.asset), value]
+					break
+			if summary.is_empty():
 				summary = " · " + value.get_slice("\n", 0)
-				break
 	var mark := Kit.button("%s%d. %s · %s · 轨 %d%s" % [
 		"▸ " if sel else "", si + 1, nm, _num_text(float(clock.get("at", 0.0))), int(clock.get("track", 0)) + 1, summary],
 		func(): _steps_pick(si), "ghost")
