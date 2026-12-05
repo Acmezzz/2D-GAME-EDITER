@@ -1354,6 +1354,12 @@ main.gd
 
 <a name="entry-events-playtest"></a>
 
+### 项目打包与条件来源
+
+清单可声明 `projectBuild`，内含 `executable`、字符串数组 `args` 和 `output`。在「检查与试玩」点「打包游戏」会先保存并检查项目数据，再启动该程序。命令参数支持 `%projectpath%`、`%output%` 和 `%buildresult%`。游戏工程的打包程序负责生成产物，并在 `%buildresult%` 写入 UTF-8 JSON 回执。成功写 `{"ok": true}`，失败写 `{"ok": false, "message": "原因"}`。编辑器同时检查 `output` 文件是否存在。
+
+条件声明可以加 `editorSource`。收集物用 `{"function":"collect","field":"sample"}`，演出事件用 `{"step":"mark","field":"flag"}`。其中名称使用清单 ID。编辑器匹配该条件的第一个字段值，查找地图上含相应功能或演出步骤的实例。它只用于定位，条件是否满足由游戏运行时判断。
+
 ### 6.2 `--map=` 参数
 
 在 `playtest.args` 配置 `"--map=%mapfile%"` 才会传入 `--map=` 参数。编辑器逐项替换模板；当前地图试玩传已保存地图的路径，项目入口试玩替换为空。
