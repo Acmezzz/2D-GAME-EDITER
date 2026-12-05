@@ -18,6 +18,10 @@ var _play_program := ""
 var _play_report_request := {}
 var _play_report_result := {}
 var last_run := {}
+var _build_pid := 0
+var _build_receipt := ""
+var _build_output := ""
+var _last_build := ""
 
 func _init(host, map_files: RefCounted) -> void:
 	app = host
@@ -141,6 +145,7 @@ func poll_playtest() -> void:
 	if Time.get_ticks_msec() - _last_alive_poll < 1000:
 		return
 	_last_alive_poll = Time.get_ticks_msec()
+	_poll_build()
 	if _play_pid <= 0:
 		return
 	if not _play_report_request.is_empty() and _play_report_result.is_empty():
@@ -162,6 +167,46 @@ func poll_playtest() -> void:
 	else:
 		last_run.state = "已退出（%d 秒）。编辑器无法确认游戏是否加载了本次数据。" % secs
 	app._set_status("试玩 %s %s" % [who, last_run.state])
+
+func _start_project_build() -> void:
+	if _build_pid > 0:
+		app._set_status("正在打包游戏。")
+		return
+	var prepared: Dictionary = await files.prepare_playtest_document(true)
+	if prepared.has("error"):
+		app._set_status(prepared.error)
+		return
+	var checked := preload("res://src/project/project_data_check.gd").check(app.manifest)
+	if not checked.valid:
+		app._set_status("打包中止。请在「检查与试玩」中定位并修复项目问题。")
+		return
+	var config: Dictionary = app.manifest.projectBuild
+	var root: String = app.manifest._dir
+	_build_output = EditorManifest.substitute_vars_raw(config.output, "", root).simplify_path()
+	var executable := EditorManifest.substitute_vars_raw(config.executable, "", root)
+	var receipt_name := "build-%s.json" % Crypto.new().generate_random_bytes(8).hex_encode()
+	_build_receipt = ProjectSettings.globalize_path("user://" + receipt_name)
+	var args := PackedStringArray()
+	for arg: String in config.args:
+		args.append(EditorManifest.substitute_vars_raw(arg, "", root).replace("%buildresult%", _build_receipt).replace("%output%", _build_output))
+	_build_pid = OS.create_process(executable, args)
+	if _build_pid <= 0:
+		app._set_status("找不到项目打包程序或无法启动：" + executable)
+		return
+	_last_build = "正在打包游戏…"
+	app._set_status(_last_build)
+
+func _poll_build() -> void:
+	if _build_pid <= 0 or OS.is_process_running(_build_pid):
+		return
+	_build_pid = 0
+	var result = JSON.parse_string(FileAccess.get_file_as_string(_build_receipt)) if FileAccess.file_exists(_build_receipt) else {}
+	DirAccess.remove_absolute(_build_receipt)
+	if result is Dictionary and result.get("ok") == true and FileAccess.file_exists(_build_output):
+		_last_build = "打包完成 · " + _build_output
+	else:
+		_last_build = "打包失败 · " + str(result.get("message", "项目打包程序没有返回结果。") if result is Dictionary else "结果无法读取。")
+	app._set_status(_last_build)
 
 func open_release_check() -> void:
 	var startup: Dictionary = app.manifest.get("startup", {})
@@ -189,6 +234,20 @@ func open_release_check() -> void:
 		actions.add_child(app.UiKitScript.button("当前地图试玩参数…", func():
 			pop.hide()
 			open_configuration.call_deferred(), "ghost"))
+	if app.manifest.has("projectBuild"):
+		var package := UiKitScript.hbox(6)
+		body.add_child(package)
+		var build := UiKitScript.button("打包游戏", func():
+			pop.hide()
+			_start_project_build(), "primary")
+		build.disabled = _build_pid > 0
+		package.add_child(build)
+		var build_dir: String = EditorManifest.substitute_vars_raw(app.manifest.projectBuild.output, "", app.manifest._dir).simplify_path().get_base_dir()
+		var reveal := UiKitScript.button("打开导出目录", func(): OS.shell_open(build_dir), "ghost")
+		reveal.disabled = not DirAccess.dir_exists_absolute(build_dir)
+		package.add_child(reveal)
+		if not _last_build.is_empty():
+			body.add_child(_check_label(_last_build))
 	body.add_child(_check_label("这里只检查已保存的数据。有未保存的改动时，先保存，再点「重新检查」。"))
 	var list := ItemList.new()
 	list.custom_minimum_size = Vector2(620, 290)

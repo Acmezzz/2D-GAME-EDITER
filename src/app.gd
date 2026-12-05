@@ -31,9 +31,8 @@ var cur_map_name: String:
 			canvas.cur_map_name = v
 var tile_list: ItemList
 var ent_list: ItemList
-## 碰撞层左栏：说明 + 类型/形状选择器
-var grid_hint: VBoxContainer
-# 下面三个成员只在 ui/editor_layout.gd（赋值）与 canvas/editor_state.gd（读取）经 app. 访问，
+## 碰撞层的类型和形状选择器。
+# 下面两个成员只在 ui/editor_layout.gd（赋值）与 canvas/editor_state.gd（读取）经 app. 访问，
 # 本类确实不直接使用——但必须在这里声明（动态赋值会静默失败），故定向压制警告。
 @warning_ignore("unused_private_class_variable")
 var _coll_type_opt: OptionButton

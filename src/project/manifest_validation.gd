@@ -42,6 +42,11 @@ static func validate(data: Dictionary, project_dir := "") -> Array[Dictionary]:
 	if data.has("collisionTypes"):
 		_validate_collision_types(data, issues)
 	_validate_playtest(data, issues)
+	if data.has("projectBuild"):
+		var config = data.projectBuild
+		if not config is Dictionary or not config.get("executable") is String or not config.get("output") is String \
+				or not config.get("args") is Array or not config.args.all(func(arg): return arg is String):
+			_add(issues, "error", "projectBuild", "requires executable, output and an array of arguments")
 	issues.append_array(GamePreview.declaration_issues(data))
 	issues.append_array(WorldLayout.issues(data))
 	issues.append_array(MapGenerators.issues(data))

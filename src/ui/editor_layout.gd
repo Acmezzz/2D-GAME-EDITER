@@ -22,6 +22,8 @@ var _work_actions: Dictionary
 var _save_button: Button
 var _map_actions := []
 var _palette_buttons := {}
+var _asset_palette: VBoxContainer
+var _collision_palette: VBoxContainer
 var _tile_back: Button
 var _geometry_menu: MenuButton
 # 画布视图开关（网格 / 框选）
@@ -365,6 +367,9 @@ func _build_palette_column() -> PanelContainer:
 	v.add_child(app.UiKitScript.section_label("图层"))
 
 	v.add_child(_layer_ctrl.build_picker())
+	_asset_palette = app.UiKitScript.vbox(10)
+	_asset_palette.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_asset_palette)
 
 	var tools: HBoxContainer = app.UiKitScript.hbox(4)
 	tools.add_child(app.UiKitScript.section_label("资产"))
@@ -384,29 +389,22 @@ func _build_palette_column() -> PanelContainer:
 			2: app.canvas._geometry_draw.start_part()
 	geometry_popup.id_pressed.connect(draw)
 	tools.add_child(_geometry_menu)
-	v.add_child(tools)
+	_asset_palette.add_child(tools)
 	var asset_row: HBoxContainer = app.UiKitScript.hbox(4)
 	for spec in [["tiles", "瓦片"], ["images", "图片"], ["entities", "实体"]]:
 		var button: Button = app.UiKitScript.button(str(spec[1]), func(): set_asset_category(str(spec[0])), "toggle")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_palette_buttons[spec[0]] = button
 		asset_row.add_child(button)
-	v.add_child(asset_row)
+	_asset_palette.add_child(asset_row)
 	_browse_materials = app.UiKitScript.button("选择素材…", func(): app._palette_ctrl.open_browser(), "ghost")
-	v.add_child(_browse_materials)
+	_asset_palette.add_child(_browse_materials)
 	_palette_hint = app.UiKitScript.hint_label("", 190)
-	v.add_child(_palette_hint)
+	_asset_palette.add_child(_palette_hint)
 	_tile_back = app.UiKitScript.button("", func(): app._palette_ctrl.go_back(), "ghost")
 	_tile_back.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_tile_back.hide()
-	v.add_child(_tile_back)
-
-	var holder := Control.new()
-	# 资产列表吃掉剩余高度（右栏检查器已删，画布与列表各得其所）
-	holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(holder)
-	var full := func(c: Control) -> void:
-		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_asset_palette.add_child(_tile_back)
 
 	app.tile_list = ItemList.new()
 	app.tile_list.icon_mode = ItemList.ICON_MODE_TOP
@@ -420,8 +418,8 @@ func _build_palette_column() -> PanelContainer:
 	app.tile_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	# 瓦片列表点击走调色板控制器路由（两级导航：类别 → 资产）
 	app.tile_list.item_clicked.connect(func(i: int, at: Vector2, mb: int): app._palette_ctrl.on_tile_click(i, at, mb))
-	holder.add_child(app.tile_list)
-	full.call(app.tile_list)
+	app.tile_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_asset_palette.add_child(app.tile_list)
 
 	app.ent_list = ItemList.new()
 	# 实体名较长（如「羽毛（冲刺）」），单列横排图标+名称，保证完整可读
@@ -432,19 +430,23 @@ func _build_palette_column() -> PanelContainer:
 	app.ent_list.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app.ent_list.item_clicked.connect(app._editor_state_ctrl.pick_object)
 	app.ent_list.visible = false
-	holder.add_child(app.ent_list)
-	full.call(app.ent_list)
+	app.ent_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_asset_palette.add_child(app.ent_list)
 
 	# 碰撞层：左栏没有可选资产（碰撞块是画上去的，不是挑出来的）。
 	# 但碰撞**类型**必须可选——类型决定游戏里的物理行为，画之前就得定下来。
-	var grid_hint: VBoxContainer = app.UiKitScript.vbox(8)
-	grid_hint.visible = false
+	_collision_palette = app.UiKitScript.vbox(8)
+	_collision_palette.hide()
+	v.add_child(_collision_palette)
+	_collision_palette.add_child(app.UiKitScript.section_label("碰撞笔刷"))
 
 	# 类型：清单 collisionTypes 声明（没声明用内置缺省池）；gameplay 语义归游戏侧
 	var type_row: HBoxContainer = app.UiKitScript.hbox(8)
 	type_row.add_child(app.UiKitScript.text_label("类型", app.UiThemeScript.TEXT_DIM, app.UiThemeScript.FS_SMALL))
 	var type_opt := OptionButton.new()
 	type_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	type_opt.fit_to_longest_item = false
+	type_opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var pool: Array = CollisionTypes.pool(app.manifest)
 	for row in pool:
 		var d: Dictionary = row
@@ -452,8 +454,9 @@ func _build_palette_column() -> PanelContainer:
 		if tid == "":
 			continue
 		var nm := str(d.get("name", tid))
-		type_opt.add_item("%s（%s）" % [nm, tid] if nm != tid else tid)
+		type_opt.add_item(nm)
 		type_opt.set_item_metadata(type_opt.item_count - 1, tid)
+		type_opt.get_popup().set_item_tooltip(type_opt.item_count - 1, "%s（%s）" % [nm, tid])
 	if type_opt.item_count > 0:
 		type_opt.select(0)
 		var default_type := str(type_opt.get_item_metadata(0))
@@ -465,7 +468,7 @@ func _build_palette_column() -> PanelContainer:
 		app._set_status("碰撞类型：%s" % str(type_opt.get_item_text(i)))
 		_refresh_tool_meta())
 	type_row.add_child(type_opt)
-	grid_hint.add_child(type_row)
+	_collision_palette.add_child(type_row)
 
 	# 形状独立于类型，写在各个碰撞格上。
 	var shape_row: HBoxContainer = app.UiKitScript.hbox(8)
@@ -481,20 +484,13 @@ func _build_palette_column() -> PanelContainer:
 		app._set_status("碰撞形状：%s" % str(shape_opt.get_item_text(i)))
 		_refresh_tool_meta())
 	shape_row.add_child(shape_opt)
-	grid_hint.add_child(shape_row)
+	_collision_palette.add_child(shape_row)
 
-	var gh: Control = app.UiKitScript.empty_state("▨", "碰撞层直接画", "左键拖动涂碰撞块，右键擦除。先选上面的类型与形状。")
-	gh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 只占最小高度，让下面的「自动生成碰撞…」紧贴提示文字，而不是被顶到栏底
-	gh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	grid_hint.add_child(gh)
+	_collision_palette.add_child(app.UiKitScript.hint_label("左键拖动涂碰撞，右键擦除。", 190))
 	var collision_gen: Button = app.UiKitScript.button("自动生成碰撞…", func(): preload("res://src/ui/collision_dialog.gd").open(app), "plain")
 	collision_gen.tooltip_text = "根据所选瓦片层生成碰撞；可保留原碰撞，也可清空后重画。"
 	collision_gen.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid_hint.add_child(collision_gen)
-	holder.add_child(grid_hint)
-	full.call(grid_hint)
-	app.grid_hint = grid_hint
+	_collision_palette.add_child(collision_gen)
 	app._coll_type_opt = type_opt
 	app._coll_shape_opt = shape_opt
 
@@ -507,6 +503,8 @@ func _build_palette_column() -> PanelContainer:
 ## "tiles" 显示瓦片图集，按资产语义再分 "images"/"entities" 给摆放列表，
 ## "" 表示碰撞元层（无资产，显示网格提示/类型形状控件）。
 func _set_palette_page(which: String) -> void:
+	_asset_palette.visible = which != "" or not app.map_loaded
+	_collision_palette.visible = which == "" and app.map_loaded
 	for key in _palette_buttons:
 		_palette_buttons[key].set_pressed_no_signal(key == which)
 	var show_tiles := which == "tiles"
@@ -516,9 +514,7 @@ func _set_palette_page(which: String) -> void:
 		_tile_back.visible = show_tiles and not _tile_back.text.is_empty()
 	if app.ent_list:
 		app.ent_list.visible = show_objects
-	if app.grid_hint:
-		app.grid_hint.visible = which == ""
-	# 空态遮罩跟随当前列表生命周期：列表隐藏时不能盖住碰撞类型/形状面板
+	# 空态遮罩跟随当前列表生命周期。
 	_palette_empty_visible(app.tile_list, show_tiles)
 	_palette_empty_visible(app.ent_list, show_objects)
 
@@ -748,8 +744,6 @@ func _refresh_view_toggles() -> void:
 	_refresh_tool_meta()
 	for button in _palette_buttons.values():
 		button.disabled = blocked
-	if blocked:
-		app.grid_hint.hide()
 	if _grid_btn:
 		_grid_btn.set_pressed_no_signal(app.canvas.show_grid)
 	if _select_btn:

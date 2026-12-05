@@ -33,6 +33,8 @@ const ReferenceUsage := preload("res://src/project/reference_usage.gd")
 const StartupTargets := preload("res://src/project/startup_targets.gd")
 const CellGraph := preload("res://src/map/cell_graph.gd")
 const ReferenceIndex := preload("res://src/project/reference_index.gd")   # B2：删除入边全景统一入口
+const ConditionSources := preload("res://src/project/condition_sources.gd")
+const LayerPreview := preload("res://src/project/layer_preview.gd")
 const RIGHT_W := 360
 
 # content_editor 持有该子控制器；反向只保留弱引用，切换项目时可释放。
@@ -328,7 +330,44 @@ func _build_field_row(i: int, fn_id: String, fd: Dictionary, cur: Dictionary, si
 			return set_value.call(value, func(fields: Dictionary): return RefFields.frame_scope(fd, siblings, fields) == scope)
 		FrameReference.add_reference_button(app, field_row, fd, resolve_scope, save, options, bool(target.project_scope),
 			_rebuild_right, "", built.get("pick_values", Callable()))
+	if fd.get("type") == "array" and fd.get("of") == "condition" \
+			and ConditionDecls.conditions(manifest).values().any(func(item): return item.has("editorSource")):
+		var block := Kit.vbox(6)
+		block.add_child(field_row)
+		block.add_child(Kit.button("查找条件来源…", func():
+			if commit() and _form_binding_matches(i, target):
+				_show_condition_sources(cur.get(key, [])), "ghost"))
+		return block
 	return field_row
+
+func _show_condition_sources(rules: Array) -> void:
+	var current: Dictionary = app.canvas.extract() if app.map_loaded else {}
+	var rows := ConditionSources.find(manifest, rules, current, host.read_content_staged)
+	var shell: Dictionary = app._popup_body("条件来源", "点击结果，在地图上定位产生该条件的摆放物。")
+	var pop: PopupPanel = shell.pop
+	var body: VBoxContainer = shell.body
+	if rows.is_empty():
+		body.add_child(Kit.hint_label("当前条件没有可查找的来源。", RIGHT_W - 40))
+	for row: Dictionary in rows:
+		body.add_child(Kit.section_header(row.label))
+		if row.sources.is_empty():
+			body.add_child(Kit.hint_label("地图中没有声明可定位的来源。", RIGHT_W - 40))
+		for source: Dictionary in row.sources:
+			body.add_child(Kit.button(source.label, func():
+				pop.hide()
+				if not await app._map_file_ctrl.open_map_by_code(source.map):
+					return
+				var canvas: EditorCanvas = app.canvas
+				var target := canvas.entity_by_code(source.instance)
+				if target == null:
+					return
+				if target.layer_id in canvas.phase_hidden_layers:
+					canvas.set_preview_phase(LayerPreview.layer_variant(canvas.phase_variants, target.layer_id))
+				app._set_mode("map")
+				canvas.commit_selection(target)
+				canvas.focus_entity_code(source.instance), "ghost"))
+	body.add_child(Kit.button("关闭", pop.hide, "ghost"))
+	app._open_popup(pop)
 
 func _form_binding_matches(i: int, target: Dictionary) -> bool:
 	if not target.scope.call() or target.doc != app._map_file_ctrl.document_key() or target.entity != _current_spr():
