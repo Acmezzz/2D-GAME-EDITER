@@ -333,6 +333,7 @@ func _on_map_selected(id: int) -> void:
 	if id == _MENU_DRAWING_CONTEXT:
 		app.canvas.show_event_context = not app.canvas.show_event_context
 		app._map_file_ctrl.refresh_event_drawings()
+		app._layout_ctrl._refresh_view_toggles()
 		return
 	if id == _MENU_EVENTS:
 		EventLayerDialog.open(app)

@@ -30,6 +30,8 @@ var _world_region_btn: Button
 var _select_btn: Button
 var _snap_btn: Button
 var _fit_btn: Button
+var _groups_btn: MenuButton
+var _parallax_btn: Button
 var _palette_hint: Label
 var _browse_materials: Button
 ## 选中实体信息条（不做属性表单，只给类型名 / 内容状态 / 去内容编辑器）
@@ -92,6 +94,7 @@ func _build_editor_ui() -> void:
 	sv.size = Vector2i(100, 100)
 	svc.add_child(sv)
 	app.canvas = EditorCanvas.new()
+	app.canvas.preview_parallax = false
 	app.canvas.manifest = app.manifest
 	# E2：引用字段写入口需要根 app（状态栏/确认框）——必须在挂树（_ready）之前注入
 	app.canvas.app_host = app
@@ -575,6 +578,18 @@ func _build_status_bar() -> PanelContainer:
 	_grid_btn.tooltip_text = "显示 / 隐藏网格"
 	_grid_btn.button_pressed = true
 	h.add_child(_grid_btn)
+	_groups_btn = MenuButton.new()
+	_groups_btn.text = "共享图组 ▾"
+	_groups_btn.theme_type_variation = "GhostButton"
+	_groups_btn.tooltip_text = "控制画布上全部共享图组、单个图组或组内图层的显示"
+	_groups_btn.about_to_popup.connect(_fill_group_view_menu)
+	_groups_btn.get_popup().id_pressed.connect(_toggle_group_view_item)
+	h.add_child(_groups_btn)
+	_parallax_btn = app.UiKitScript.button("视差预览", func():
+		app.canvas.set_parallax_preview(not app.canvas.preview_parallax)
+		_refresh_view_toggles(), "toggle")
+	_parallax_btn.tooltip_text = "开启后按图层视差预览镜头移动"
+	h.add_child(_parallax_btn)
 	_fit_btn = app.UiKitScript.button("查看全图", func(): app.canvas._fit_view(), "ghost")
 	_fit_btn.tooltip_text = "缩放画面，让当前可见的内容全部显示（Home）。"
 	h.add_child(_fit_btn)
@@ -671,11 +686,48 @@ func _diagonal_shape_label(s: String) -> String:
 		_: return "矩形"
 
 
+func _fill_group_view_menu() -> void:
+	var popup := _groups_btn.get_popup()
+	popup.clear()
+	popup.add_check_item("显示全部适用的共享图组", 0)
+	popup.set_item_checked(0, app.canvas.show_event_context)
+	var drawings := preload("res://src/project/reference_index.gd").event_drawings(
+		app.manifest, app.canvas.cur_map_code())
+	var groups: Dictionary = app.manifest.get("eventLayers", {})
+	for drawing in drawings:
+		var group: String = drawing.layer
+		popup.add_separator()
+		_add_group_view_item(popup, str(groups[group].get("name", group)), group)
+		for layer in drawing.data.get("meta", {}).get("layers", []):
+			_add_group_view_item(popup, "　" + str(layer.get("name", layer.id)), group, str(layer.id))
+
+
+func _add_group_view_item(popup: PopupMenu, label: String, group: String, layer := "") -> void:
+	var index := popup.item_count
+	popup.add_check_item(label, index)
+	popup.set_item_metadata(index, [group, layer])
+	popup.set_item_checked(index, not app._map_file_ctrl.group_view_hidden(group, layer))
+	popup.set_item_disabled(index, not app.canvas.show_event_context or (
+		layer != "" and app._map_file_ctrl.group_view_hidden(group)))
+
+
+func _toggle_group_view_item(id: int) -> void:
+	if id == 0:
+		app.canvas.show_event_context = not app.canvas.show_event_context
+		app._map_file_ctrl.refresh_event_drawings()
+	else:
+		var item: Array = _groups_btn.get_popup().get_item_metadata(id)
+		app._map_file_ctrl.toggle_group_view(item[0], item[1])
+	_refresh_view_toggles()
+
+
 func _refresh_view_toggles() -> void:
 	var blocked: bool = not app.map_loaded
 	_layer_ctrl.set_disabled(blocked)
-	for control in [_geometry_menu, _select_btn, _world_region_btn, _snap_btn, _grid_btn, _fit_btn, _browse_materials]:
+	for control in [_geometry_menu, _select_btn, _world_region_btn, _snap_btn, _grid_btn, _fit_btn, _browse_materials, _groups_btn, _parallax_btn]:
 		control.disabled = blocked
+	_groups_btn.text = "共享图组 ▾" if app.canvas.show_event_context else "共享图组（已隐藏） ▾"
+	_parallax_btn.set_pressed_no_signal(app.canvas.preview_parallax)
 	_refresh_tool_meta()
 	for button in _palette_buttons.values():
 		button.disabled = blocked
@@ -720,7 +772,11 @@ func _build_sel_bar() -> PanelContainer:
 	_sel_eye.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
 	_sel_eye.tooltip_text = "隐藏 / 显示此实例（只影响编辑器。隐藏后可再次点这里显示。）"
 	h.add_child(_sel_eye)
-	var go: Button = app.UiKitScript.button("编辑实例内容 →", func(): app._set_mode("content"), "ghost")
+	var go: Button = app.UiKitScript.button("编辑交互 →", func():
+		var code: String = app.selected_spr.code
+		app._set_mode("content", code)
+		app.project_shell.content_editor.show_first_function(code), "ghost")
+	go.name = "EditInteraction"
 	go.tooltip_text = "为选中的实体添加功能或修改参数（也可按 Enter）。"
 	go.add_theme_font_size_override("font_size", app.UiThemeScript.FS_META)
 	h.add_child(go)
@@ -781,6 +837,7 @@ func _refresh_sel_bar() -> void:
 	var sid: String = n.asset
 	var eid: String = n.code
 	var count: int = n.functions.size()
+	_sel_bar.find_child("EditInteraction", true, false).visible = n.is_entity()
 	# 场景实例没有实例码：只显示资产名（它不参与内容/引用体系）
 	_sel_name.text = "%s  %s" % [app._scene_name(sid), eid] if eid != "" else app._scene_name(sid)
 	if count == 0:

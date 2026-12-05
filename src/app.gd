@@ -60,6 +60,7 @@ var _nav_bars := []
 var _canvas_empty: Control
 
 func _ready() -> void:
+	Engine.max_fps = 60
 	_picker_ctrl = ProjectPicker.new(self)
 	_load_prefs()
 	_picker_ctrl.load_projects()

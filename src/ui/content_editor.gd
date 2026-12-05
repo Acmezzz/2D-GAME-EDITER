@@ -653,6 +653,12 @@ func select_inst(code: String) -> void:
 	if _preview != null:
 		_preview.refresh()
 
+func show_first_function(code: String) -> void:
+	select_inst(code)
+	if not _current_fns().is_empty():
+		_selected_fn = 0
+		_rebuild_right()
+
 # ──────────── 中列：重绘式预览（实现见 content_preview.gd） ────────────
 ## 没开地图：清空三列并给引导。不伪造空行，让「先去开图」是唯一明确动作。
 func _clear_all_for_empty() -> void:

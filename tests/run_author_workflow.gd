@@ -7,6 +7,7 @@ const ScreenReferences := preload("res://src/project/screen_reference_validation
 const Edge := preload("res://src/map/edge_ref.gd")
 const Store = preload("res://src/content/content_store.gd")
 const Maps = preload("res://src/map/map_store.gd")
+const Recovery := preload("res://src/map/recovery.gd")
 const ViewportLibrary = preload("res://src/ui/viewport_library.gd")
 const ReferenceViews = preload("res://src/ui/reference_view_library.gd")
 const ScreenLayoutCanvas = preload("res://src/ui/screen_layout_canvas.gd")
@@ -441,6 +442,17 @@ func check_shared_drawing_order() -> void:
 	var layers := canvas._context_drawings
 	check(layers.size() == 2 and layers[0].cur_map_code() == "GRPA" and layers[1].cur_map_code() == "GRPB",
 		"normal map draws equal drawOrder groups A then B")
+	var group_layer: String = layers[0].layer_id(0)
+	files.toggle_group_view("a", group_layer)
+	check(not canvas._context_drawings[0].is_layer_visible(0) and canvas._context_drawings[1].is_layer_visible(0),
+		"hiding one shared layer leaves the other group visible")
+	files.toggle_group_view("a")
+	check(canvas._context_drawings.size() == 1 and canvas._context_drawings[0].cur_map_code() == "GRPB",
+		"hiding a group removes its drawing without touching the other group")
+	files.toggle_group_view("a")
+	files.toggle_group_view("a", group_layer)
+	check(Maps.read(app.manifest, "Group A").meta.layers[0].get("visible", true),
+		"shared group visibility leaves the saved layer unchanged")
 	await canvas.load_data(Maps.read(app.manifest, "Group B"), "Group B")
 	files.refresh_event_drawings()
 	layers = canvas._context_drawings
@@ -1688,7 +1700,7 @@ func run():
 	await author_brush_undo(app, manifest)
 	await author_focused_numeric_fields(app)
 	await author_filtered_content_library(app, manifest)
-	await author_save_identity_race(app, manifest)
+	await author_stale_map_save(app, manifest)
 	await author_long_timeline(app, manifest)
 	await author_side_view_parallax(app, manifest)
 	await author_camera_culling(app, manifest)
@@ -1814,6 +1826,13 @@ func author_side_view_parallax(app, manifest: Dictionary) -> void:
 	var viewport := canvas.get_viewport()
 	canvas.zoom = 1.0
 	canvas._update_cam()
+	var edit_before := indices.map(func(index): return viewport.canvas_transform * canvas.to_layer_world(index, Vector2.ZERO))
+	canvas.cam_pos += Vector2(80, 0)
+	canvas._update_cam()
+	var edit_after := indices.map(func(index): return viewport.canvas_transform * canvas.to_layer_world(index, Vector2.ZERO))
+	for i in indices.size():
+		check(edit_after[i] - edit_before[i] == Vector2(-80, 0), "editing keeps layers aligned with the map")
+	press(app, "视差预览")
 	var before := indices.map(func(index): return viewport.canvas_transform * canvas.to_layer_world(index, Vector2.ZERO))
 	canvas.cam_pos += Vector2(80, 0)
 	canvas._update_cam()
@@ -1821,6 +1840,7 @@ func author_side_view_parallax(app, manifest: Dictionary) -> void:
 	check(after[0] - before[0] == Vector2(-80, 0) and after[1] - before[1] == Vector2(-40, 0)
 		and after[2] == before[2] and after[3] - before[3] == Vector2(40, 0),
 		"moving the camera sends the reverse layer in the opposite direction at half speed")
+	press(app, "视差预览")
 
 func author_camera_culling(app, manifest: Dictionary) -> void:
 	var viewport := SubViewport.new()
@@ -2302,34 +2322,51 @@ func author_filtered_content_library(app, manifest: Dictionary) -> void:
 		and target.functions[0].bindingId != target.functions[1].bindingId,
 		"batch append preserves the legacy inherited row and gives the independent copy its own identity")
 
-func author_save_identity_race(app, manifest: Dictionary) -> void:
-	var name_ := "save-identity-race"
+func author_stale_map_save(app, manifest: Dictionary) -> void:
+	var name_ := "stale-map-save"
 	var path := Maps.path_for(manifest, name_)
 	var map := Maps.new_map(name_, 8, 8)
-	check(Maps.write(manifest, name_, map), "create the save confirmation fixture")
+	check(Maps.write(manifest, name_, map), "create the stale save fixture")
+	var original := FileAccess.get_sha256(path)
 	await app._load_map_file(path)
 	app.canvas.modified_flag = true
+	var code: String = app.canvas.cur_map_code()
 	map.meta.external_edit = true
 	check(Maps.write_json(path, map), "modify the opened map on disk")
-	var baseline := FileAccess.get_sha256(path)
+	var latest := FileAccess.get_sha256(path)
 	var result := [{}]
 	var save := func(): result[0] = await app._map_file_ctrl.commit_document()
-	save.call()
-	var dialogs := collect(app, "ConfirmationDialog").filter(func(candidate): return candidate.visible)
-	check(dialogs.size() == 1, "overwriting an external edit still asks for confirmation")
-	if dialogs.size() != 1:
-		return
-	var duplicate_path := Maps.path_for(manifest, "save-race-duplicate")
-	map.meta.name = "save-race-duplicate"
-	check(Maps.write_json(duplicate_path, map), "add a same-code map during confirmation")
-	var dialog: ConfirmationDialog = dialogs[0]
-	dialog.confirmed.emit()
-	dialog.hide()
-	await process_frame
-	await process_frame
-	check(result[0].get("status") == "failed" and str(result[0].get("error", "")).contains("地图码")
-		and FileAccess.get_sha256(path) == baseline, "a conflict introduced during confirmation still blocks publication")
-	check(DirAccess.remove_absolute(duplicate_path) == OK, "remove the simulated external conflict")
+	for attempt in 2:
+		result[0] = {}
+		save.call()
+		var dialogs := collect(app, "ConfirmationDialog").filter(func(candidate): return candidate.visible)
+		check(dialogs.size() == 1, "stale save offers a separate map copy")
+		if dialogs.size() != 1:
+			return
+		var dialog: ConfirmationDialog = dialogs[0]
+		check(dialog.ok_button_text == "复制为新地图", "no overwrite action is offered")
+		dialog.canceled.emit()
+		dialog.hide()
+		await process_frame
+		check(result[0].get("status") != "ok" and FileAccess.get_sha256(path) == latest,
+			"saving a stale canvas leaves the newer map intact")
+		check(Recovery.read_draft(manifest, code, name_).get("baseline") == original,
+			"the draft retains the baseline from before the external edit")
+		if attempt == 0:
+			await app._load_map_file(path)
+			var restored := [false]
+			var restore := func(): restored[0] = await app._map_file_ctrl.restore_draft_key(Recovery.draft_key(code, name_))
+			restore.call()
+			dialogs = collect(app, "ConfirmationDialog").filter(func(candidate): return candidate.visible)
+			check(dialogs.size() == 1, "restoring a stale draft identifies the conflict")
+			if dialogs.size() != 1:
+				return
+			dialog = dialogs[0]
+			dialog.confirmed.emit()
+			dialog.hide()
+			await process_frame
+			await process_frame
+			check(restored[0], "the conflicting draft can still be opened")
 
 func author_transformed_terrain(app, manifest: Dictionary) -> void:
 	await app._load_map_file(Maps.path_for(manifest, "platform"))

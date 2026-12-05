@@ -69,6 +69,7 @@ var exit_map_names := {}
 var cur_map_name := ""
 var map_root: Node2D
 var show_event_context := true
+var preview_parallax := true
 var drawing_context_only := false
 var _context_drawings: Array[EditorCanvas] = []
 # 层栈节点：下标 = meta.layers 栈序；每层 = 一个瓦片 TileMapLayer + 一个实体容器。
@@ -143,8 +144,9 @@ func _update_camera_layers(camera: Vector2) -> void:
 	var center := _parallax_center()
 	for root: Node2D in layer_ents:
 		var par := float(root.get_meta("parallax", 1.0))
-		if par != 1.0:
-			root.position = Vector2(root.get_meta("base_pos")) + (camera - center) * (1.0 - par)
+		root.position = Vector2(root.get_meta("base_pos"))
+		if preview_parallax and par != 1.0:
+			root.position += (camera - center) * (1.0 - par)
 	if is_instance_valid(coll_view):
 		coll_view.queue_redraw()
 	# 绘制命令只含可见块；相机改变时重发命令，保持块数据缓存。
@@ -161,15 +163,25 @@ func show_drawing_context(documents: Array[Dictionary]) -> void:
 	for document in documents:
 		var drawing := get_script().new() as EditorCanvas
 		drawing.drawing_context_only = true
+		drawing.preview_parallax = preview_parallax
 		drawing.manifest = manifest
 		drawing.thumbs = thumbs
 		drawing.ent_sizes = ent_sizes
 		add_child(drawing)
 		drawing.load_data(document.data, document.map)
 		drawing.map_root.z_index = Z_MAP + (-1 if document.drawOrder < 0 else 1)
+		for i in drawing.layer_count():
+			if drawing.layer_id(i) in document.get("hiddenLayers", []):
+				drawing.set_layer_hidden(i, true)
 		drawing.set_layer_hidden(drawing.collision_index(), not is_layer_visible(collision_index()))
 		_context_drawings.append(drawing)
 		drawing._update_camera_layers(cam_pos)
+
+func set_parallax_preview(enabled: bool) -> void:
+	preview_parallax = enabled
+	for drawing in _context_drawings:
+		drawing.preview_parallax = enabled
+	_update_cam()
 
 
 # —— 运行时 TileSet：从清单 assets[] 的 shape=tile 资产构建（按资产缓存，见 tileset_cache.gd） ——

@@ -32,6 +32,7 @@ var _generation := 0
 var _revision := 0
 var _opened_digest := ""
 var _event_preview_base := ""
+var _hidden_group_layers := {}
 var _copy_retry := {}
 var event_drawing_retry := {}
 
@@ -119,6 +120,17 @@ func choose_event_preview_base() -> void:
 	app._open_popup(pop)
 	filter.grab_focus()
 
+func group_view_hidden(group: String, layer := "") -> bool:
+	return _hidden_group_layers.has([app.manifest.get("_dir", ""), group, layer])
+
+
+func toggle_group_view(group: String, layer := "") -> void:
+	var key := [app.manifest.get("_dir", ""), group, layer]
+	if not _hidden_group_layers.erase(key):
+		_hidden_group_layers[key] = true
+	refresh_event_drawings()
+
+
 func refresh_event_drawings() -> void:
 	var code: String = app.canvas.cur_map_code()
 	var is_shared := code in EventLayers.drawing_codes(app.manifest)
@@ -145,7 +157,17 @@ func refresh_event_drawings() -> void:
 					documents.append(by_layer[layer].merged({"drawOrder": i - current}, true))
 	elif app.canvas.show_event_context:
 		documents = ReferenceIndex.event_drawings(app.manifest, code)
-	app.canvas.show_drawing_context(documents)
+	var shown: Array[Dictionary] = []
+	for document in documents:
+		var group := str(document.get("layer", ""))
+		if group != "":
+			if group_view_hidden(group):
+				continue
+			var layers: Array = document.data.get("meta", {}).get("layers", [])
+			document = document.merged({"hiddenLayers": layers.filter(func(layer):
+				return group_view_hidden(group, str(layer.id))).map(func(layer): return str(layer.id))})
+		shown.append(document)
+	app.canvas.show_drawing_context(shown)
 
 ## 进入一次会影响当前文档的操作（新建/切图）：抬会话代数并返回本次代次。
 func _begin_doc_op() -> int:
@@ -1091,7 +1113,7 @@ func save_all() -> bool:
 	var res: Dictionary = await commit_document("保存")
 	return str(res.get("status", "")) == "ok"
 
-## 确认覆盖并记录本次地图写入基线。
+## 磁盘版本变化后，原图和本地草稿应各自保留。
 func _confirm_map_write(path: String, guard: Callable) -> Dictionary:
 	var baseline := _opened_digest
 	var observed := Recovery.observe(path)
@@ -1099,13 +1121,14 @@ func _confirm_map_write(path: String, guard: Callable) -> Dictionary:
 		app._set_status(" 保存中止：地图写入目标已变化或不可读，请重新检查后再保存")
 		return {}
 	if observed.state == "present" and observed.digest != baseline:
-		var title := "目标文件已存在" if baseline == "" else "外部改动"
-		if not await app._confirm_action(title, "磁盘上的地图与打开时不同。继续保存会覆盖它。", "覆盖保存"):
-			app._set_status(" 已取消保存（保留磁盘上的地图）")
-			return {}
-		if Recovery.digest(path) != observed.digest:
-			app._set_status(" 保存中止：确认期间文件又被外部改写")
-			return {}
+		var kept := write_draft_now()
+		var detail := "当前修改已保存为草稿。" if kept else "无法写入草稿，当前修改仍在画布上。"
+		if await app._confirm_action("地图已有较新版本",
+			detail + "你可以复制成一张新地图。",
+			"复制为新地图") and guard.call():
+			on_duplicate.call_deferred()
+		app._set_status(" 原图已保留。" + detail)
+		return {}
 	if not guard.call():
 		app._set_status(" 确认期间地图又有改动。请重新点击「保存」。")
 		return {}
@@ -1145,8 +1168,6 @@ func write_draft_now() -> bool:
 	var target := EditorManifest.map_path(app.manifest, name)
 	# 使用本会话的打开摘要，避免把外部编辑误记为草稿基线。
 	var baseline := _opened_digest
-	if baseline == "":
-		baseline = Recovery.digest(target)
 	# R03：待提交内容载荷 {fn_id, id, data} 进草稿；恢复时校验绑定后重新暂存。
 	var pend: Array = []
 	if app.project_shell != null and app.project_shell.content_editor != null:
@@ -1213,8 +1234,8 @@ func restore_draft_key(draft_key: String) -> bool:
 	var accepted := str(seen.get("digest", ""))
 	if accepted != base:
 		if not await app._confirm_action("草稿与已保存的地图不同",
-			"生成草稿后，原地图又被修改过。\n恢复只会打开草稿；按 Ctrl+S 才会覆盖已保存的地图。\n编辑器已保留一份草稿副本。",
-			"仍然恢复"):
+			"生成草稿后，原地图又被修改过。可以打开草稿查看，并复制成一张新地图。",
+			"查看草稿"):
 			return false
 		_keep_conflict_copy(draft_key)
 	var current := _resolve_draft_target(draft, draft_key)
@@ -1237,7 +1258,7 @@ func restore_draft_key(draft_key: String) -> bool:
 	app.cur_map_name = map_name
 	app.cur_map_path = target
 	_name_memo = map_name
-	_opened_digest = accepted
+	_opened_digest = base
 	_revision = 0
 	app._playtest_ctrl.sync_map_preferences()
 	app._set_map_loaded(true)
@@ -1249,7 +1270,8 @@ func restore_draft_key(draft_key: String) -> bool:
 	if not pend.is_empty() and app.project_shell != null and app.project_shell.content_editor != null:
 		got = app.project_shell.content_editor.restage_rows(pend)
 	var detail := "" if pend.is_empty() else "；暂存内容恢复 %d/%d 条" % [got, pend.size()]
-	app._set_status(" 已恢复草稿 %s（按 Ctrl+S 保存到原地图）%s" % [map_name, detail])
+	var next_step := "可按 Ctrl+S 保存" if accepted == base else "请复制为新地图"
+	app._set_status(" 已打开草稿 %s（%s）%s" % [map_name, next_step, detail])
 	return true
 
 ## 冲突时保留草稿副本（原草稿保留，另存一份带时间戳的）
